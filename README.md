@@ -1,4 +1,6 @@
 # agent-procedure
+## Preserve the model's capabilities. Govern how they are used.
+
 
 **Rules people write become the agent's procedure, and its record.**
 
@@ -100,6 +102,8 @@ For AI to work the way people do, it follows this order. This is not only a chec
 Take on the work → name the owner of each piece of information → bring each value from its source → confirm the conditions → the model judges and makes values within what was delegated → compare what it made with the conditions again → the tool runs → record the result.
 
 **Don't ask a fortune teller. Ask the ones who know: the user, the system, the tool's developer.**
+
+We do not need to make models behave like conventional software. We need procedures that govern what they can do precisely because they can keep going where conventional software would stop.
 
 ---
 
