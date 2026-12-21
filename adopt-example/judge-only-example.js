@@ -5,7 +5,8 @@
  * this file is to be read and adapted, unlike judge-only.js, which you leave as it is.
  *
  * Your agent keeps its loop and executes the tool itself. judge-only.js judges and writes the record, and
- * nothing else. Eight things are yours to keep, and nothing checks them for you:
+ * nothing else. Eight things are yours to keep, and nothing checks them for you (1 to 8); 9 and 10 are how
+ * delegations go here:
  *
  *   1. Label who wrote each part of a message when it arrives, before the model sees it (labelInput).
  *      Only what the user typed is the user's.
@@ -30,8 +31,10 @@
  *   9. One message of the user opens one delegation for each tool it calls (spec 1.1): its first call
  *      opens it (judge.open), and every call of that tool until the user's next message is an execution in
  *      it (judge.execute: code only, no model). Name each execution yourself: here a count, in your system
- *      an id it already holds (the buyer's, the turn of a call), never the model's. The user's next message
- *      ends it (endDelegation): the user's file is brought up to date, and nothing is asked about it.
+ *      an id it already holds (the buyer's, the turn of a call), never the model's. A message alone ends
+ *      nothing: a call of that tool after the user's next message is a new instruction, and the one open
+ *      ends (replaced). One that ends once it ran is closed by the gate when its call was made. When it
+ *      ends (endDelegation), the user's file is brought up to date, and nothing is asked about it.
  *  10. A delegation for later (the gate's timing is not "immediate") opens and waits: nothing runs when it
  *      opens, and the user's next message does not end it. When it is due, your scheduler says the model
  *      is about to run it (main.trigger): that is its execution. It ends once it ran, unless it recurs.

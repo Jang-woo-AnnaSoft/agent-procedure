@@ -844,9 +844,10 @@ async function writeStop({ ask, say, model = "model" }, { record, conversation }
 //   every request is done once it ran). Given, the model is not asked.
 //   userActionName: what this user calls your tools, as the user approved it (spec 4.1.1):
 //   { "<their words>": { tool, trust: "user" } }. A name in it is matched by lookup, not by the model.
+//   limits: the library's ceilings ({ ask, lookup, execution, answerWaitMinutes }), where you change them (spec 4.5).
 async function judgeRound({ ask, model = "model", runId = "run", unitKey = null, measure, readToolDefinition, measurements = [],
                             storage, userId = "user", conversation, toolCall, userChecklist, intentAttempt = 0,
-                            preSetData = {}, priorExecutionState, whenCase, completion, userActionName, delegation = false, timeZone = null, now }) {
+                            preSetData = {}, priorExecutionState, whenCase, completion, userActionName, delegation = false, timeZone = null, now, limits }) {
   const hooks = createHooks({ ask, model, runId, unitKey, measure, readToolDefinition, measurements, timeZone, now });
   if (whenCase !== undefined && whenCase !== null) {
     if (!WHEN_CASES.includes(whenCase)) throw new Error(`judgeRound: whenCase must be one of ${WHEN_CASES.join(", ")}`);
@@ -856,7 +857,7 @@ async function judgeRound({ ask, model = "model", runId = "run", unitKey = null,
     if (!COMPLETION_CASES.includes(completion)) throw new Error(`judgeRound: completion must be one of ${COMPLETION_CASES.join(", ")}`);
     hooks.classifyCompletion = async () => completion;
   }
-  const preflight = createPreflight({ hooks, storage });
+  const preflight = createPreflight({ hooks, storage, ...(limits ? { limits } : {}) });
   const prior = priorExecutionState === undefined ? await loadPrior(storage, { userId, tool: toolCall?.name }) : priorExecutionState;
   const st = await preflight.runPreflight({
     userId, instruction: conversation, toolCall, preSetData: preSetData ?? {}, priorExecutionState: prior,
@@ -971,6 +972,8 @@ async function noticesFor(storage, record) {
 // timeZone: the user's time zone (an IANA name), as your system knows it: the model writing the form of a
 //   condition is told it, with its offset now and today's date there.
 // now: () => Date, your system's clock (default: the machine's).
+// limits: the library's ceilings, for every run and execution: { ask, lookup, execution, answerWaitMinutes }
+//   (spec 4.5). Left out, the library's defaults.
 function createJudge({ ask, measure, readToolDefinition, measurements = [], storage, userId = "user", model = "model", runId = "judge",
                        readPreSet, whenCase: productWhenCase, completion: productCompletion, readActionNames, readUserChecklist, limits, timeZone = null, now }) {
   for (const [n, f] of Object.entries({ ask, readToolDefinition })) {
@@ -1015,7 +1018,7 @@ function createJudge({ ask, measure, readToolDefinition, measurements = [], stor
     const st = await judgeRound({ ask, model, runId: `${runId}-${round}`, unitKey, measure, readToolDefinition, measurements,
                                   storage, userId, conversation, toolCall, userChecklist, intentAttempt,
                                   preSetData: settings, priorExecutionState,
-                                  whenCase: whenCase ?? productWhenCase, completion: productCompletion, userActionName: names, delegation, timeZone, now });
+                                  whenCase: whenCase ?? productWhenCase, completion: productCompletion, userActionName: names, delegation, timeZone, now, limits });
     // Raised while the gate keeps asking for a restatement; kept where it ran out; anything else starts
     //   the count again.
     const next = st.gate?.next_intent_attempt;
