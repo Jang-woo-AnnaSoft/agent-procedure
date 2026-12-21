@@ -1,6 +1,7 @@
 # agent-procedure
 
-*Preserve the model's capabilities. Define how they are used.*
+*Preserve the model's capabilities. Define how they are used.*\
+*This repository does not judge what the model did. The tool runs, or it does not.*
 
 **Rules people write become the agent's procedure, and its record.**
 
