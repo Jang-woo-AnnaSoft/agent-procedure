@@ -121,6 +121,16 @@ When people write rules, the rules become the procedure, the procedure controls 
 
 The five stages are not separate features. It is one structure: the procedure is built from the rules, it controls the run, and it records every judgment.
 
+[Rattle](https://github.com/anthropics/rattle), Anthropic's new language for AI-written code, puts verification first: what AI writes is checked by a machine, not taken on trust. This repository takes the same direction to an agent's tool calls, where it is harder. Code answers to one author: whoever asked for it.
+
+An agent's run mixes the user's instruction with the conditions and rules of several parties. So before anything runs, they are sorted out and confirmed, by three means:
+
+- **Three checklists**: who sets each standard. The tool provider, the user and the adopting system each write their own.
+- **A source order**: where each value comes from. The user's answer, the instruction, pre-set data, measured data, prior state, derived data, searched in that order.
+- **A slot count**: when it may run. Every intent, value and condition is a slot; only when none is unknown do the conditions decide.
+
+The record is what they leave behind.
+
 ---
 
 ## Six rules
