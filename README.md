@@ -1,6 +1,6 @@
 # agent-procedure
-## Preserve the model's capabilities. Govern how they are used.
 
+*Preserve the model's capabilities. Define how they are used.*
 
 **Rules people write become the agent's procedure, and its record.**
 
@@ -32,7 +32,7 @@ record why each run happened, and why each action ran, was held, or failed.
 Know what you do not know, ask about it, do only your own work, do not check your own work, and keep the rules.\
 It does not reduce what the model can do; it makes the model work the way people work.\
 Software used to stop at a single blank, halt when blocked, and never let go of anything until memory ran out.\
-Filling in blanks, finding another way when blocked, and forgetting are not a model's weaknesses but its strengths. They only need to be governed.
+Filling in blanks, finding another way when blocked, and forgetting are not a model's weaknesses but its strengths. What remains is to define how they are used.
 
 Not a new technology, but a change in how the work is done.\
 When people hand over work, they say, "Ask if you don't know." The one doing it does not guess, and checks each item against the rules.\
@@ -97,13 +97,13 @@ Who owns the information and who has the authority to decide must be kept apart.
 
 So the question here is not "is the answer right?" but **"who has the answer?"** Before the model works, each slot gets an owner: this value the user gives, this one the system reads, this condition the provider writes. A slot with an owner is not a blank, even while it is empty. The model does not fill it; it goes back to whoever has the authority to decide. Whether a slot is settled is not a score: it was read from its declared source, or it was not. That is a fact, not a probability.
 
+We do not need to make models behave like conventional software. We need procedures that govern what they can do precisely because they can keep going where conventional software would stop.
+
 For AI to work the way people do, it follows this order. This is not only a check right before execution; it changes how work is taken on and done.
 
 Take on the work → name the owner of each piece of information → bring each value from its source → confirm the conditions → the model judges and makes values within what was delegated → compare what it made with the conditions again → the tool runs → record the result.
 
 **Don't ask a fortune teller. Ask the ones who know: the user, the system, the tool's developer.**
-
-We do not need to make models behave like conventional software. We need procedures that govern what they can do precisely because they can keep going where conventional software would stop.
 
 ---
 
