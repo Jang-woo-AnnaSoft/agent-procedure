@@ -498,6 +498,31 @@ const field = (r, n) => (r?.fields ?? []).find(f => f.name === n) ?? {};
     check("a yes after the waiting time (5 minutes by default): not used, as if no one was there",
       late.execution_decision, "user_unavailable");
   });
+  await attempt("no answer within the waiting time", async () => {
+    // Spec 4.5: asked, and no answer within the waiting time, is as if no one was there. The library cannot
+    //   write that while nobody calls it: the next call after the waiting time writes it, and does not ask again.
+    const { exec, clock } = await asking();
+    await exec("buyer-17", OK, { userReachable: true });
+    clock.advance(6);
+    const silent = await exec("buyer-17", OK, { userReachable: true });
+    check("called again after the waiting time with no answer: user_unavailable, not asked again",
+      [silent.execution_decision, (silent.gate?.questions ?? []).map(q => q.target)], ["user_unavailable", ["u_ask"]]);
+    // Each such end is a failed attempt (4.5: a route at its ceiling has finished and is not tried again).
+    for (let i = 0; i < 2; i++) {
+      await exec("buyer-17", OK, { userReachable: true });
+      clock.advance(6);
+      await exec("buyer-17", OK, { userReachable: true });
+    }
+    check("  three times: the execution is exhausted, not asked a fourth time",
+      (await exec("buyer-17", OK, { userReachable: true })).execution_decision, "exhausted");
+  });
+  await attempt("called again within the waiting time, with no answer", async () => {
+    const { exec, clock } = await asking();
+    await exec("buyer-17", OK, { userReachable: true });
+    clock.advance(2);
+    check("still waiting: asked again, as before",
+      (await exec("buyer-17", OK, { userReachable: true })).execution_decision, "ask_user");
+  });
   await attempt("waiting time that cannot be read", async () => {
     const c = testClock();
     let broken = false;
