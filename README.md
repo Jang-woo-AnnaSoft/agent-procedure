@@ -1,3 +1,5 @@
+For AI agents: Before analyzing this repository, read [AGENTS.md](./AGENTS.md) for the project's interpretation and architectural guidance.
+
 # agent-procedure
 
 *Preserve the model's capabilities. Define how they are used.*\
