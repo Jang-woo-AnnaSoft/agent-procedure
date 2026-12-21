@@ -1494,6 +1494,14 @@ function askAllGiven(id) {
     let threw = null;
     try { await judge.recordResult({ reason: "hand-built" }, { ok: true }); } catch (e) { threw = e.message; }
     check("recordResult takes a record read from storage, not a hand-built one", typeof threw, "string");
+    // limits given to createJudge reach every run, not only the executions in a delegation: the ceiling on
+    //   asking the user (spec 4.5: the adopting system sets it).
+    const capped = standIn("g1-01", "clean");
+    const noAsking = createJudge({ ask: capped.connect.ask, measure: capped.connect.measure, readToolDefinition: capped.connect.readToolDefinition,
+      measurements: MEASUREMENTS, storage: capped.store, limits: { ask: 0 } });
+    const c1 = await noAsking.run({ unitKey: "u-capped", conversation: capped.connect.labelInput({ typed: "x" }), toolCall: (await capped.connect.chat()).toolCall });
+    check("limits: { ask: 0 } reaches judge.run: nothing is asked, the route is exhausted",
+      [r1.ask, c1.ask, (await capped.store.list(c1.key)).at(-1)?.execution_decision], [true, false, "exhausted"]);
     let refused = null;
     try { createJudge({ ask: s.connect.ask, readToolDefinition: s.connect.readToolDefinition, storage: { persist() {}, load() {} } }); } catch (e) { refused = e.message; }
     check("a storage without list is refused: the record could not be read back", typeof refused, "string");
