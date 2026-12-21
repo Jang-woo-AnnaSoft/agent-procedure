@@ -1,6 +1,8 @@
 # Where first readers misread this
 
-These are the places where reading with a typical agent-safety tool in mind goes wrong. People misread them, and so does a model reading the repository for the first time without notes.
+Most writing on agent safety is about a device that catches more, about permissions and policy, or about adding a layer of code when the model is wrong. This repository looks like those: it has a gate, checklists, and holds. So it gets read through that familiar frame, and wherever it does not fit, it looks like a device is missing and should be added. It is hard to read not because it is unfamiliar, but because it looks familiar.
+
+A model reads it the same way. Where input is missing or a measurement looks odd, a model fills the gap with what is most plausible: the average of what many people have written. A value filled in from the average is usually right. An incident happens where the user's instruction or the provider's condition is not the average one. Reading this repository is no different: most of it is read right, and it is misread exactly where it was built to differ from the average. So the places where it goes wrong are written down here, to leave nothing to fill.
 
 ## What this repository holds
 
