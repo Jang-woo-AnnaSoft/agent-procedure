@@ -684,9 +684,10 @@ function getAdvisoryNotes(mcpTool) {
 //  { id, label: "Required"|"Verify"|"Notice", description, constrains: string[] }
 const PROVIDER_LABELS = new Set(["required", "verify", "notice"]);
 // [USER LABELS] A user's condition takes its label from the user's words and answers (3.3): a line in the
-//   user's file carries it; one taken from an instruction gets [Notice] or [Prefer] from the words, and
-//   otherwise [Required] once its form is confirmed, or [Verify] when it is asked to approve. [Prefer] is
-//   the user's alone: not a slot, not counted, and never a limit on a value.
+//   user's file carries it; one taken from an instruction gets [Notice], [Prefer] or [Verify] from the words
+//   (asked to be told, "if possible", asked to be asked first), and otherwise [Required] once its form is
+//   confirmed, or [Verify] when it is asked to approve. [Prefer] is the user's alone: not a slot, not
+//   counted, and never a limit on a value.
 const USER_LABELS = new Set(["required", "verify", "notice", "prefer"]);
 function userLabelOf(item) {
   if (typeof item?.label !== "string") return null;
@@ -2324,7 +2325,9 @@ function checkFormRuns() {
 
 // [OPTIONAL — UNSAFE DEFAULT] (instruction, mcpTool, keptLines) → the user's conditions for this tool, located:
 //   [{ quote, segment_index, span, constrains?, withdrawn_by?, kind?, keep? }], { none: "absent" }, or undefined.
-//   kind: "notice" when the words ask to be told, "prefer" when they say "if possible"; otherwise left out.
+//   kind: "notice" when the words ask to be told, "prefer" when they say "if possible", "verify" when they
+//   ask to be asked first ("ask me if it is over 30 USD"); otherwise left out. A yes to this act now is no
+//   condition.
 //   keep: { quote, segment_index, span }, the user's words asking to keep it for next time.
 //   keptLines: the words of the lines the user already keeps; one taken back is reported with its words
 //   as the quote and withdrawn_by located.
@@ -4026,8 +4029,13 @@ async function runExecution(h, { delegationKey, execution, toolCall, userReachab
   const since = asked ? [momentOf(now), momentOf(asked.timestamp)] : null;
   const expired = asked ? since.includes(null) || since[0] - since[1] > h.limits.answerWaitMinutes * 60000 : false;
   const replied = reply && typeof reply === "object" && !Array.isArray(reply) ? reply : null;
-  if (replied && asked && expired) {
-    return stop("user_unavailable", `the answer came after the waiting time (${h.limits.answerWaitMinutes} minutes): as if no one was there`,
+  //   No answer within the waiting time is as if no one was there (4.5). Nobody calls the library while it
+  //   waits, so the next call after the waiting time writes it, answer or not, and does not ask again: the
+  //   question has ended, and the end is a failed attempt.
+  if (asked && expired) {
+    return stop("user_unavailable", replied
+      ? `the answer came after the waiting time (${h.limits.answerWaitMinutes} minutes): as if no one was there`
+      : `no answer within the waiting time (${h.limits.answerWaitMinutes} minutes): as if no one was there`,
       { fixed, gate: { questions: asked.gate?.questions ?? [] } });
   }
   const answerFor = (target, values) => {
@@ -4611,10 +4619,10 @@ module.exports = { createPreflight, defaultHooks, intentFingerprint, ruleHash, l
  *           no toolCall.name ─────────► "definition_repair"
  *      ▼
  * Step 1. resolveFixedChecklist
- *      │ └─ Extract C1 (When/Case), C2 (User Action Name); C3 = toolCall.name
+ *      │ └─ Extract C1 (When/Case), C4 (Completion), C2 (User Action Name); C3 = toolCall.name
  *      │    C2: the user's words in this request only — a located claim the gate checks. No fallback;
  *      │        user_action_name is never read here (4.1.1)
- *      │    C1: no fallback. It sets phase and irreversibility — utterance only
+ *      │    C1, C4: no fallback. C1 sets phase and irreversibility; C4 what ends the instruction — utterance only
  *      │    Hook throw / C1 out of enum / C2 not reported / C2 claim refused (rejected) → an issue.
  *      │    Unsettled slots stay null, never substituted
  *      ▼
@@ -4644,13 +4652,15 @@ module.exports = { createPreflight, defaultHooks, intentFingerprint, ruleHash, l
  *      ├─ [approved !== true, tool_attempt >= 2] ► "exhausted" (kind: tool_undetermined_exhausted)
  *                                           └─ next_tool_attempt = null. Settle the Tool in conversation.
  *      ▼
- * Step 1-1. phase = (c1 === "immediate") ? at_trigger : at_instruction
- *      ▼
- * Step 2-a. getCandidateSlots → the superset the lookup may try (declared properties ∪ every branch's required)
- *      └─ not a list ────────────────────► "definition_repair" (kind: schema_unsupported)
+ * Step 1-1. phase = opening a delegation ? at_instruction : (c1 === "immediate") ? at_trigger : at_instruction
  *      ▼
  * Step 2. provider lines: each labelled line in its kept translation, or translated now and kept
  *      │    (proposeComparableForm). Untranslatable → unverified, definition_repair. Nobody approves it.
+ *      │    The user's conditions: taken from this request's words and the user's file, each form proposed
+ *      │    for the user to confirm.
+ *      ▼
+ * Step 2-a. getCandidateSlots → the superset the lookup may try (declared properties ∪ every branch's required)
+ *      └─ not a list ────────────────────► "definition_repair" (kind: schema_unsupported)
  *      ▼
  * Step 2-3. resolveField per candidate                      ← common to both phases
  *      │ └─ slots a measurement may settle go last, so they are measured with the values settled before
