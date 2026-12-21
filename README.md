@@ -132,6 +132,8 @@ An agent's run mixes the user's instruction with the conditions and rules of sev
 
 The record is what they leave behind.
 
+If this reads differently from what you expected, [where first readers misread this](./docs/misreadings.en.md) explains why it is built this way.
+
 ---
 
 ## Six rules
