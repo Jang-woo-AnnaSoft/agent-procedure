@@ -1,6 +1,6 @@
 # Results, 2026-12-15
 
-Raw results of two trials with real models, cited in the main README ([Approved, and still not run](../../../../README.md#approved-and-still-not-run)). Eight models: `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, and `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`.
+Raw results of two trials with real models, cited in the main README ([Trials](../../../../README.md#trials)). Eight models: `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, and `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`.
 
 | File | What it is |
 |---|---|
