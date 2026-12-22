@@ -1465,6 +1465,7 @@ async function unitHistory(h, actionKey, phase) {
     const took = (Array.isArray(r.value_checks) ? r.value_checks : []).find(c => c?.id === "user_conditions" && Number.isInteger(c?.read_through));
     if (took) out.conditions = { read_through: took.read_through, items: (r.user_checklist ?? []).filter(i => i?.extracted === true),
       keep_values: Array.isArray(took.keep_values) ? took.keep_values : [],
+      keep_names: Array.isArray(took.keep_names) ? took.keep_names : [],
       standing_withdrawals: Object.fromEntries((r.user_checklist ?? []).filter(i => i?.in_words === true && i.withdrawal)
         .map(i => [i.id, i.withdrawal.status === "confirmed" || i.withdrawal.status === "declined" ? i.withdrawal : { ...i.withdrawal, status: "proposed" }])) };
     const through = Number.isInteger(g.asked_through) ? g.asked_through : null;
@@ -2122,12 +2123,13 @@ async function userConditionsFromInstruction(h, instruction, mcpTool, existing, 
   const readThrough = segs ? { read_through: segs.length } : {};
   // What the user asked to keep, and the kept lines they take back, carried with the words already read.
   const keepValues = from > 0 && Array.isArray(carried?.keep_values) ? carried.keep_values.slice() : [];
+  const keepNames = from > 0 && Array.isArray(carried?.keep_names) ? carried.keep_names.slice() : [];
   const standingWithdrawals = from > 0 && carried?.standing_withdrawals && typeof carried.standing_withdrawals === "object"
     ? { ...carried.standing_withdrawals } : {};
   const check = (status, note) => [{ id: "user_conditions", kind: "extraction", slot: null, status,
     source: status === "checked" ? "instruction" : null, note, ...readThrough,
-    ...(keepValues.length ? { keep_values: keepValues } : {}) }];
-  const done = (items, checks) => ({ items: settleWithdrawals(items, answers), checks, keepValues, standingWithdrawals });
+    ...(keepValues.length ? { keep_values: keepValues } : {}), ...(keepNames.length ? { keep_names: keepNames } : {}) }];
+  const done = (items, checks) => ({ items: settleWithdrawals(items, answers), checks, keepValues, keepNames, standingWithdrawals });
   const seen = new Set((existing ?? []).map(i => foldActionText(i?.stated_as ?? i?.description ?? "")));
   // The lines the user already keeps (their file for the tool): words the user may take back.
   const standing = (existing ?? []).filter(i => i && typeof i === "object" && i.in_words === true && typeof i.stated_as === "string");
@@ -2167,6 +2169,20 @@ async function userConditionsFromInstruction(h, instruction, mcpTool, existing, 
       const k = locatedKeep(claim, instruction);
       if (k?.bad) badKeeps.push(k.bad);
       else if (k && !keepValues.some(v => v.field === claim.keep_value)) keepValues.push({ field: claim.keep_value, quote: k.quote, located_at: k.located_at });
+      continue;
+    }
+    // [KEEP] A name the user asks to keep calling this tool by (4.1.1): the name, located in their words as
+    //   C2 is, and the words asking it. Reference for matching a tool only: it fills no slot.
+    if (typeof claim?.keep_name === "string") {
+      const at = checkC2Claim({ value: claim.keep_name, segment_index: claim.segment_index, span: claim.span }, instruction);
+      const k = at.ok ? locatedKeep(claim.keep, instruction) : null;
+      if (!at.ok) badKeeps.push(`the name to keep is not located: ${at.why}`);
+      else if (claim.keep_name.includes("\"")) badKeeps.push("a name with a double quote cannot be written as one");
+      else if (!k) badKeeps.push("a name with no words asking to keep it");
+      else if (k.bad) badKeeps.push(k.bad);
+      else if (!keepNames.some(n => foldActionText(n.name) === foldActionText(claim.keep_name))) {
+        keepNames.push({ name: claim.keep_name, located_at: at.located_at, quote: k.quote, keep_located_at: k.located_at });
+      }
       continue;
     }
     // [KEEP] A line the user already keeps, taken back in their words: asked about, as a condition taken
@@ -2332,6 +2348,8 @@ function checkFormRuns() {
 //   keptLines: the words of the lines the user already keeps; one taken back is reported with its words
 //   as the quote and withdrawn_by located.
 //   A value the user asks to keep: { keep_value: <field>, quote, segment_index, span }, the words asking it.
+//   What the user asks to keep calling this tool (4.1.1): { keep_name: <the name>, segment_index, span, keep },
+//   the name located in their words, and keep the words asking it.
 //   A condition taken back is still reported, with withdrawn_by located like the condition.
 function extractUserConditions() {
   return undefined;
@@ -3239,7 +3257,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
                 const l = it.label === "prefer" ? "prefer" : userLabelOf(it);
                 return l === "prefer" ? { ...it, status: "prefer" } : l === "notice" ? { ...it, status: "disclosure_required" } : it;
               });
-              const k = keepFacts(judged, [...fields, ...extra_fields], extraction.keepValues);
+              const k = keepFacts(judged, [...fields, ...extra_fields], extraction.keepValues, extraction.keepNames);
               return { ...(k ? { keep: k } : {}), delegation_lines: linesForDelegation(withApprovalNow(providerConditions), judged) };
             })() }
         // The digest it was scheduled under goes with it, written by the gate after the hook, so the trigger
@@ -3758,7 +3776,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
     ];
   }
 
-  const keep = keepFacts(finalUserChecklist, [...fields, ...extra_fields], extraction.keepValues);
+  const keep = keepFacts(finalUserChecklist, [...fields, ...extra_fields], extraction.keepValues, extraction.keepNames);
   return {
     fixed, ...toolFacts, measurements, action_key, phase, fields, extra_fields,
     advisory_notes: advisoryNotes,   // Recorded only. Not part of the gate
@@ -3803,6 +3821,8 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
 //   line is written as it will stand in the user's file for the tool.
 //   proposals  condition  a condition from this request, with its label, the user's words asking to keep it
 //              value      a value the user asked to keep: one a setting may give (pre_set_data), settled
+//              name       what the user asked to keep calling the tool (4.1.1): written under "What I call it"
+//                         only if the delegation ran, and not where another tool's file has it
 //              relabel    a kept line whose label no longer says how it is judged: a [Required] line with no
 //                         form to compare it in is approved each time ([Verify]); one the user said is not
 //                         something to ask is what they would like ([Prefer])
@@ -3817,7 +3837,7 @@ function judgedLabel(it) {
   if (it.form_none || it.compare?.kind === "user_approval" || (it.status === "verified" && it.source === "user_answer")) return "verify";
   return null;
 }
-function keepFacts(items, values, keepValues) {
+function keepFacts(items, values, keepValues, keepNames) {
   const proposals = [], removals = [], refused = [];
   const line = (label, words) => `[${LABEL_WORD[label]}] ${words}`;
   const id = (kind, text) => `keep:${ruleHash(`${kind}\u0000${text}`)}`;
@@ -3856,6 +3876,10 @@ function keepFacts(items, values, keepValues) {
     const text = typeof f.value === "string" ? f.value : JSON.stringify(f.value);
     proposals.push({ id: id("value", `${k.field}: ${text}`), kind: "value", section: "pre-set values", field: k.field,
       line: `${k.field}: ${text}`, because: { quote: k.quote, located_at: k.located_at } });
+  }
+  for (const n of keepNames ?? []) {
+    proposals.push({ id: id("name", n.name), kind: "name", section: "what i call it", name: n.name, line: `"${n.name}"`,
+      located_at: n.located_at, because: { quote: n.quote, located_at: n.keep_located_at } });
   }
   return proposals.length || removals.length || refused.length ? { proposals, removals, refused } : null;
 }
@@ -4602,7 +4626,7 @@ function createPreflight({ hooks = {}, storage, clock, strict = false, limits = 
 }
 
 module.exports = { createPreflight, defaultHooks, intentFingerprint, ruleHash, labelledLines, checklistLines, toolsForModel, stopFacts, keepForPrior, loadPrior, describeForm,
-                   readTranslatedForms, renderValue, formSchema, formSegments, momentOf };
+                   readTranslatedForms, renderValue, formSchema, formSegments, momentOf, foldActionText };
 
 
 /* ============================================================================
