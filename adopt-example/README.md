@@ -430,7 +430,10 @@ written when the delegation ends:
   the tool gate, a model's judgment, so it is written only if the delegation ran with that tool. It is
   not written where another tool's file has it: a name two files claim tells no tool. Either way, the
   record of what was written says why it was not (`refused`, with why). From then on the name is matched
-  by lookup; it fills no value and settles no condition.
+  by lookup; it fills no value and settles no condition. In a trial of eight models (four Claude, four
+  OpenAI, the small ones included), every model reported the name in the four requests that asked to keep
+  one, one of them in Korean, and none in the four that did not: "I call this a locker drop" with nothing
+  asking to keep it, and "from now on" said of a place or a condition.
 - **Taken back.** A kept line the user takes back in words, once confirmed, is removed
   (`connect.removeFromUserFile`).
 - **Changed.** A kept `[Required]` line no form compares cannot be confirmed in code, so it does not
