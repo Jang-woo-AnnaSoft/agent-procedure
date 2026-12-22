@@ -211,3 +211,11 @@
 - `createJudge`의 `limits`가 `execute`에만 가고 `run`·`open`에는 가지 않던 것을 고쳤다(미들웨어의 `limits`도 같음).
 - 주석: judge-only-example.js 머리말 9번(메시지만으로는 위임이 끝나지 않는다), 라이브러리 훅 계약(`extractUserConditions`의 kind에 verify)과 부록(C4, 단계 순서, 위임의 phase).
 - 시험: delegation-test에 셋, judge-only-test에 하나. 모두 고치기 전 코드에서 실패하는 것을 확인했다.
+
+## 2026-12-22
+
+**사용자가 부르는 이름을 저장한다** (명세 4.1.1)
+- 사전 설정값 저장은 이미 있었고 시험도 있었다(judge-only-test "1-p": "Save this place for next time"이 "Pre-set values"에 써지고 다음 실행이 읽는다). 빠진 것은 이름이었다: `readActionNames`가 "What I call it"을 읽기만 하고, 쓰는 길이 없었다.
+- 정한 것: (1) 동의는 남기라는 사용자의 말("from now on, 'locker drop' means this")이다. 조건·값과 같다. 이번 실행에서 "어느 도구냐"에 답한 것은 저장 동의가 아니다. (2) 이름과 도구의 짝은 도구 게이트(모델 판단)가 맞춘 것이라, 위임이 그 도구로 실제 실행된 뒤에만 쓴다(`delegation_closed`의 executions). (3) 다른 도구 파일에 있는 이름은 쓰지 않는다: 두 파일이 가진 이름은 어느 도구도 가리키지 못한다(`readActionNames`도 그 이름을 쓰지 않는다).
+- 조건을 뽑는 훅이 `keep_names`(이름, 남기라는 말)를 함께 보고한다. 라이브러리는 이름을 C2처럼 사용자의 말 안에서 위치를 확인하고, `keep.proposals`에 kind "name", 줄 `"<이름>"`으로 둔다. 위임이 끝날 때 `endDelegation`이 쓰고, 쓰지 않은 것은 기록에 `refused`와 이유로 남긴다. connect.js의 `keepInUserFile`도 다른 파일에 있는 이름은 쓰지 않는다. 이름은 도구 매칭의 대조 자료일 뿐, 어떤 값도 채우지 않는다.
+- 시험(judge-only-test "1-p"): 남기라는 말이 있으면 제안되고 실행 뒤 써져 다음 실행이 조회로 맞춘다 / 남기라는 말이 없으면 아무것도 없다 / 다른 도구 파일에 있으면 쓰지 않고 이유를 남긴다 / 실행 없이 끝난 위임이면 쓰지 않는다. 넷 중 셋은 고치기 전 코드에서 실패했다(말이 없는 경우는 고치기 전에도 통과한다).
