@@ -425,6 +425,12 @@ written when the delegation ends:
   said it, when and where (`connect.keepInUserFile`). Your model does not offer to keep things on its own.
 - **Only what a setting may give.** A value only the system may give, such as the buyer's contact, is
   not kept (`keep.refused`, with why).
+- **A name.** Where the user's words ask to keep what they call the task ("from now on, 'locker drop'
+  means this"), the name goes under "What I call it" (spec 4.1.1). The name was matched to the tool by
+  the tool gate, a model's judgment, so it is written only if the delegation ran with that tool. It is
+  not written where another tool's file has it: a name two files claim tells no tool. Either way, the
+  record of what was written says why it was not (`refused`, with why). From then on the name is matched
+  by lookup; it fills no value and settles no condition.
 - **Taken back.** A kept line the user takes back in words, once confirmed, is removed
   (`connect.removeFromUserFile`).
 - **Changed.** A kept `[Required]` line no form compares cannot be confirmed in code, so it does not

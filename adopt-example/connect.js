@@ -396,7 +396,18 @@ function editUserFile(userId, toolId, section, edit) {
   return true;
 }
 const fieldOf = body => { const i = body.indexOf(":"); return i > 0 ? body.slice(0, i).trim() : null; };
+// A name is not written where another tool's file has it (compared as the gate compares names): a name two
+//   files claim tells no tool (readActionNames leaves it out).
+function nameInOtherFile(userId, toolId, line) {
+  const { foldActionText } = require("./judge-only");
+  const words = [...line.matchAll(/"([^"]+)"/g)].map(q => foldActionText(q[1]));
+  const dir = usersDirOf(userId);
+  if (!fs.existsSync(dir)) return false;
+  return fs.readdirSync(dir).filter(f => f.endsWith(".md") && f !== `${toolId}.md`)
+    .some(f => readUserFile(userId, f.slice(0, -3)).names.some(n => words.includes(foldActionText(n.words))));
+}
 async function keepInUserFile(userId, toolId, { section, line, approved_by, approved_at, approved_in, replaces }) {
+  if (section === "what i call it" && nameInOtherFile(userId, toolId, line)) return false;
   const full = `${line}${approved_by ? ` (approved by ${approved_by}, ${approved_at ?? ""}, in ${approved_in ?? ""})` : ""}`;
   return editUserFile(userId, toolId, section, (lines, h, end) => {
     // A changed label: in the old line's place, so the user's order stays. Not there: nothing is written.

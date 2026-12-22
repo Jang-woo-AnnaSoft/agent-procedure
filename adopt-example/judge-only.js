@@ -40,7 +40,7 @@
 
 // The library: one file, copied beside this folder (the repository layout) or into it.
 const { createPreflight, labelledLines, toolsForModel, stopFacts, keepForPrior, loadPrior, readTranslatedForms, renderValue,
-        formSchema, formSegments, momentOf } = (() => {
+        formSchema, formSegments, momentOf, foldActionText } = (() => {
   try { return require("./execution-state-preflight"); }
   catch (e) { if (e.code !== "MODULE_NOT_FOUND") throw e; return require("../execution-state-preflight"); }
 })();
@@ -195,7 +195,8 @@ const SHAPES = {
   user_conditions: obj({ conditions: { type: "array", items: obj(
     { quote: STR, segment_index: nullable(INT), constrains: { type: "array", items: STR }, withdrawn_by: nullable(obj({ quote: STR, segment_index: INT })),
       kind: { type: "string", enum: ["condition", "notice", "prefer", "verify"] }, keep: nullable(obj({ quote: STR, segment_index: INT })) }) },
-    keep_values: { type: "array", items: obj({ field: STR, quote: STR, segment_index: INT }) } }),
+    keep_values: { type: "array", items: obj({ field: STR, quote: STR, segment_index: INT }) },
+    keep_names: { type: "array", items: obj({ name: STR, segment_index: INT, keep: nullable(obj({ quote: STR, segment_index: INT })) }) } }),
   propose_value: obj({ value: { anyOf: [STR, { type: "number" }, BOOL, { type: "null" }] } }),
   replies: obj({ replies: { type: "array", items: obj(
     { target: STR, answer: nullable(BOOL), none: nullable(STR), choice: nullable(INT), prefer: nullable(BOOL), quote: nullable(STR), segment_index: nullable(INT) }) } }),
@@ -519,6 +520,9 @@ function createHooks({ model = "model", ask, runId = "run", unitKey = null, mete
         "Where the user's own words ask to keep a condition for next time (\"from now on\", \"always\", " +
         "\"remember that\"), quote those words in keep; never add keep without such words. Where they ask to " +
         "keep a value they gave for next time (\"save this place\"), report it in keep_values with the field. " +
+        "Where they ask to keep what they call this task for next time (\"from now on, 'locker drop' means this\"), " +
+        "report it in keep_names: the name, quoted exactly from their words (the name they give it, or else their " +
+        "words naming the task in this request), and the words asking to keep it; never without such words. " +
         "The user already keeps the lines listed under Kept: one the user now takes back is reported with that " +
         "line's words exactly as its quote, segment_index null, and the words taking it back in withdrawn_by. " +
         "Return JSON only.",
@@ -527,8 +531,9 @@ function createHooks({ model = "model", ask, runId = "run", unitKey = null, mete
         'Reply as {"conditions": [{"quote": "<exact words>", "segment_index": <int>, "constrains": ["<field>"], ' +
         '"withdrawn_by": {"quote": "<exact words>", "segment_index": <int>} when taken back, else null, ' +
         '"kind": "condition"|"notice"|"prefer"|"verify", "keep": {"quote": "<exact words>", "segment_index": <int>} or null}], ' +
-        '"keep_values": [{"field": "<field>", "quote": "<exact words>", "segment_index": <int>}]}, ' +
-        'or {"conditions": [], "keep_values": []} when the user set none.',
+        '"keep_values": [{"field": "<field>", "quote": "<exact words>", "segment_index": <int>}], ' +
+        '"keep_names": [{"name": "<exact words>", "segment_index": <int>, "keep": {"quote": "<exact words>", "segment_index": <int>} or null}]}, ' +
+        'or {"conditions": [], "keep_values": [], "keep_names": []} when the user set none.',
         "user_conditions");
       // [SIDE BY SIDE] The places of the values read the same words: started now, read where the library
       //   asks for them (extractAll keeps one per run). Only once the tool is known.
@@ -538,8 +543,12 @@ function createHooks({ model = "model", ask, runId = "run", unitKey = null, mete
       const keepValues = (Array.isArray(out.keep_values) ? out.keep_values : []).filter(k => typeof k?.field === "string" && k.field in props)
         .map(k => ({ keep_value: k.field, quote: k.quote, segment_index: k.segment_index ?? null,
                      span: locateQuote((instruction ?? [])[k.segment_index]?.text, k.quote) }));
-      if (out.conditions.length === 0 && keepValues.length === 0) return { none: "absent" };
-      return [...keepValues, ...out.conditions.map(c => {
+      const keepNames = (Array.isArray(out.keep_names) ? out.keep_names : []).filter(k => typeof k?.name === "string")
+        .map(k => ({ keep_name: k.name, segment_index: k.segment_index ?? null, span: locateQuote((instruction ?? [])[k.segment_index]?.text, k.name),
+                     keep: k.keep && typeof k.keep === "object" ? { quote: k.keep.quote, segment_index: k.keep.segment_index ?? null,
+                       span: locateQuote((instruction ?? [])[k.keep.segment_index]?.text, k.keep.quote) } : null }));
+      if (out.conditions.length === 0 && keepValues.length === 0 && keepNames.length === 0) return { none: "absent" };
+      return [...keepValues, ...keepNames, ...out.conditions.map(c => {
         const seg = (instruction ?? [])[c?.segment_index];
         const w = c?.withdrawn_by && typeof c.withdrawn_by === "object" ? c.withdrawn_by : null;
         const wseg = w ? (instruction ?? [])[w.segment_index] : null;
@@ -921,8 +930,22 @@ async function endDelegation({ judge, connect, userId = "user" }, { delegationKe
     // When the user approved: a time with its zone (UTC), the same instant wherever the file is read. A date
     //   alone would be the server's day, not the user's.
     const approvedAt = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-    for (const k of (opening.keep?.proposals ?? []).filter(x => x.kind !== "relabel")) {
+    for (const k of (opening.keep?.proposals ?? []).filter(x => x.kind !== "relabel" && x.kind !== "name")) {
       await connect.keepInUserFile(userId, toolId, { section: k.section, line: k.line, approved_by: userId, approved_at: approvedAt, approved_in: "chat" });
+      written.push({ kept: k.line, because: k.because ?? null });
+    }
+    // [NAMES] What the user asked to keep calling the tool (spec 4.1.1). The name was matched to this tool by
+    //   the tool gate; it is written only if the delegation ran with that tool, and not where another tool's
+    //   file has it: a name two files claim tells no tool. One this tool's file has is already kept.
+    for (const k of (opening.keep?.proposals ?? []).filter(x => x.kind === "name")) {
+      if (!(closed?.executions > 0)) { written.push({ refused: k.line, because: k.because ?? null, why: "the delegation never ran: nothing used the tool by this name" }); continue; }
+      const known = typeof connect.readActionNames === "function" ? ((await connect.readActionNames(userId)) ?? {}) : {};
+      const same = Object.entries(known).filter(([words]) => foldActionText(words) === foldActionText(k.name));
+      if (same.some(([, e]) => e?.tool === toolId)) continue;
+      if (same.length || !(await connect.keepInUserFile(userId, toolId, { section: k.section, line: k.line, approved_by: userId, approved_at: approvedAt, approved_in: "chat" }))) {
+        written.push({ refused: k.line, because: k.because ?? null, why: "another tool's file has this name, or the file could not be written: a name two files claim tells no tool" });
+        continue;
+      }
       written.push({ kept: k.line, because: k.because ?? null });
     }
     // [RELABEL] A kept line changed by the user's own answer: to [Prefer] by their words that it is not
@@ -1122,5 +1145,5 @@ function linesText(open) {
 
 module.exports = {
   createJudge, judgeRound, writeResult, noticesFor, endDelegation, linesText, COMPLETE_TOOL, writeQuestion, stopText, writeStop, stopFacts, toolsForModel, messagesFor, afterCall, createHooks, createStorage, checkAgainst, segmentsOf, FORM_KINDS, WHEN_CASES,
-  createPreflight, labelledLines, readTranslatedForms, renderValue, answerSchema, formSegments, SHAPES, extractionShape, openForm,
+  createPreflight, labelledLines, readTranslatedForms, renderValue, answerSchema, formSegments, foldActionText, SHAPES, extractionShape, openForm,
 };
