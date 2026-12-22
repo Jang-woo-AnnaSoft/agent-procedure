@@ -83,6 +83,16 @@ All it took was one line the tool provider wrote:
 
 Neither the user's wrong instruction nor their wrong approval makes the call run.
 
+To see it yourself, with stand-in models and no API key:
+
+```
+cd adopt-example && npm install
+cd ../tests/adopt
+node trial-real-model.js --stub --id g1-01 --condition order_cancelled --reply yes
+```
+
+The user answers yes, the order status reads "cancelled", the line is unmet, and the tool is not called.
+
 ---
 
 ## Where the gaps show
