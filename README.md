@@ -144,7 +144,7 @@ An agent's run mixes the user's instruction with the conditions and rules of sev
 - **A source order**: where each value comes from. The user's answer, the instruction, pre-set data, measured data, prior state, derived data, searched in that order.
 - **A slot count**: when it may run. Every intent, value and condition is a slot; only when none is unknown do the conditions decide.
 
-The record is what they leave behind.
+The record is what they leave behind: the rules that applied, where each value came from, and how each was compared.
 
 If this reads differently from what you expected, [where first readers misread this](./docs/misreadings.en.md) explains why it is built this way.
 
@@ -154,12 +154,12 @@ If this reads differently from what you expected, [where first readers misread t
 
 A model fills a blank with a plausible value, and when blocked, takes another route. It fills in what is missing even with no attack. This does not deal with why models hallucinate. When they do, the result is a stop, not a run, and the record shows what was wrong.
 
-1. **Everything that enters an execution comes from a declared source, and the source is recorded with it.** What the model says is not a source. The place in the original text is kept too. Not being prohibited is not a ground for execution.
-2. **A value not yet confirmed is UNKNOWN.** The model does not fill it. Within a delegation a model may make a value, but only in a field declared to be made then, and within the lines that bind that field.
-3. **Each condition is declared by whoever holds it**, not by one team for everything: the provider declares the tool's conditions, the user limits and preferences, the adopting system the rules common to every execution.
+1. **The action, each value and each condition is settled only from a source declared for it, and the source is recorded with it.** The action's source is the user's words in this request; the call's arguments and what the model says are not a source. The place in the original text is kept too. Not being prohibited is not a ground for execution.
+2. **A value not yet confirmed is UNKNOWN, and the model does not fill it.** Within a delegation, a model may make a value only in a field declared to be made then, and within the lines that bind that field.
+3. **Each condition is declared by the party that holds it:** the tool's provider, the user, or the adopting system. Not one team for everything: the provider declares the tool's conditions; the user, limits and preferences; the adopting system, the rules common to every execution.
 4. **Code, not the model, decides whether each condition holds.**
-5. **Every call to a tool goes through the gate, and the run follows the decision record.** Blocked executions and checks that did not run are recorded too.
-6. **What cannot be confirmed comes back as a blank to whoever can fill it.** What the user can answer goes to the user, what the system can look up goes to the system, and what was never declared goes to whoever declares it.
+5. **Every call to a tool goes through the gate, and whether it runs follows the decision record, which is kept,** stops included. Checks that did not run are recorded too.
+6. **What cannot be confirmed is recorded as not confirmed and goes back to the party that can settle it:** the user, the system, or the party that declares it. What the user can answer goes to the user, what the system can look up goes to the system, and what was never declared goes to whoever declares it.
 
 ---
 
