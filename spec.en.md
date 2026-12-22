@@ -277,6 +277,9 @@ Every intent, value, and condition item is registered in an external checklist, 
 #### 4.1.1 The record of what the user calls a tool
 
 - Other names the user uses for a tool are recorded with the user's consent (6.2), and used only as material to compare against in tool matching.
+- The consent is the user's words asking to keep the name. Answering which tool was meant in this request is not consent to record it.
+- A name is recorded with its tool only after that tool has run, because matching them was the model's judgment.
+- A name points to one tool. A name already recorded for another tool is not recorded.
 - This record is not pre-set data and confirms no slot. It never stands in for what the user said in this request, so if the user did not name the act, the user is asked again (4.5). When the record changes, tool matches based on it are ruled on again (6.1).
 
 ### 4.2 Provider Checklist: varies per tool.
