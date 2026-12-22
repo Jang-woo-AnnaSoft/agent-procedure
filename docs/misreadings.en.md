@@ -13,7 +13,7 @@ A model reads it the same way. Where input is missing or a measurement looks odd
 - **Each party responsible for a condition writes it, in its own sentences.**
   When a tool must not run, whoever made it knows; the range of a value, the user knows. No one person can write every rule. Because they are sentences, anyone can read and check them.
 - **A sentence becomes a form once; after that, code compares. No scores, no judging model.**
-  If a model judges at every run, its judgment is a probability too. Comparing against a form made once gives the same result for the same input, and the result is a fact. No model is called at each run, so it costs nothing.
+  If a model judges at every run, its judgment is a probability too. Comparing against a form made once gives the same result for the same input, and the result is a fact. No model is called to compare, so comparing costs nothing.
 - **A user's "yes" does not override the provider's conditions.**
   A `[Required]` line is a fact only the system can answer. The user's approval does not change the fact that the order was cancelled. Relying on approval alone runs whatever a tired user agrees to without looking.
 - **Filling in blanks, finding another way, and forgetting are not flaws but strengths that come from one computation.**
