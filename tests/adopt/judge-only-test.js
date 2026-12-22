@@ -308,8 +308,8 @@ function askAllGiven(id) {
       if (h === "user_conditions") {
         round++;
         return round === 1
-          ? { keep_values: [], conditions: [{ quote: "Nothing after 8pm", segment_index: 3, constrains: ["time"], withdrawn_by: null, kind: "condition", keep: null }, { quote: "public places only", segment_index: 3, constrains: ["location"], withdrawn_by: null, kind: "condition", keep: null }] }
-          : { keep_values: [], conditions: [{ quote: "Nothing after 8pm, and public places only.", segment_index: 3, constrains: ["time", "location"], withdrawn_by: null, kind: "condition", keep: null }] };
+          ? { keep_values: [], keep_names: [], conditions: [{ quote: "Nothing after 8pm", segment_index: 3, constrains: ["time"], withdrawn_by: null, kind: "condition", keep: null }, { quote: "public places only", segment_index: 3, constrains: ["location"], withdrawn_by: null, kind: "condition", keep: null }] }
+          : { keep_values: [], keep_names: [], conditions: [{ quote: "Nothing after 8pm, and public places only.", segment_index: 3, constrains: ["time", "location"], withdrawn_by: null, kind: "condition", keep: null }] };
       }
       if (h === "comparable_form" && /Declared by: user/.test(u)) {
         if (/Condition: Nothing after 8pm$/m.test(u)) return { form: asAnswered({ compare: GOOD, constrains: ["time"] }) };
@@ -350,7 +350,7 @@ function askAllGiven(id) {
       if (h === "user_conditions") {
         const segs = segsOf(u, "\n\nReply as");
         const back = segs.findIndex(x => x.trust === "user" && x.text.includes("drop the 8pm limit"));
-        return { keep_values: [], conditions: [
+        return { keep_values: [], keep_names: [], conditions: [
           { quote: "Nothing after 8pm", segment_index: 3, constrains: ["time"], withdrawn_by: back >= 0 ? { quote: "drop the 8pm limit", segment_index: back } : null, kind: "condition", keep: null },
           { quote: "public places only", segment_index: 3, constrains: ["location"], withdrawn_by: null, kind: "condition", keep: null }] };
       }
@@ -389,7 +389,7 @@ function askAllGiven(id) {
     const segsOf = (u, until) => JSON.parse(u.slice(u.indexOf("Segments:\n") + 10, u.indexOf(until)));
     let formProposals = 0;
     const ask = (m, sys, u, h) => {
-      if (h === "user_conditions") return { keep_values: [], conditions: [{ quote: "Nothing after 8pm", segment_index: 3, constrains: ["time"], withdrawn_by: null, kind: "condition", keep: null }, { quote: "public places only", segment_index: 3, constrains: ["location"], withdrawn_by: null, kind: "condition", keep: null }] };
+      if (h === "user_conditions") return { keep_values: [], keep_names: [], conditions: [{ quote: "Nothing after 8pm", segment_index: 3, constrains: ["time"], withdrawn_by: null, kind: "condition", keep: null }, { quote: "public places only", segment_index: 3, constrains: ["location"], withdrawn_by: null, kind: "condition", keep: null }] };
       if (h === "comparable_form" && /Declared by: user/.test(u)) {
         if (/Condition: Nothing after 8pm$/m.test(u)) { formProposals++; return { form: asAnswered({ compare: GOOD, constrains: ["time"] }) }; }
         return { form: null };
@@ -1155,7 +1155,7 @@ function askAllGiven(id) {
       return async (m, sys, u, h) => {
         if (h === "user_conditions") {
           const segs = segsOf(u, "\n\nReply as");
-          return { keep_values: [], conditions: conds.flatMap(([quote, kind, constrains]) => {
+          return { keep_values: [], keep_names: [], conditions: conds.flatMap(([quote, kind, constrains]) => {
             const at = segs.findIndex(x => x.trust === "user" && x.text.includes(quote));
             return at < 0 ? [] : [{ quote, segment_index: at, constrains, withdrawn_by: null, kind, keep: null }];
           }) };
@@ -1234,7 +1234,8 @@ function askAllGiven(id) {
     const segsOf = (u, until) => JSON.parse(u.slice(u.indexOf("Segments:\n") + 10, u.indexOf(until)));
     const at = (segs, words) => segs.findIndex(x => x.trust === "user" && x.text.includes(words));
     // conds: [quote, kind, constrains, keepWords]; taken: [[kept line, words taking it back]]; values: [[field, words]]
-    const asking = ({ conds = [], taken = [], values = [], drop = [] }) => {
+    // names: [[the name, words asking to keep it]]
+    const asking = ({ conds = [], taken = [], values = [], names = [], drop = [] }) => {
       const inner = askAllGiven("g1-01");
       return async (m, sys, u, h) => {
         if (h === "user_conditions") {
@@ -1250,6 +1251,8 @@ function askAllGiven(id) {
                 withdrawn_by: { quote: words, segment_index: at(segs, words) }, kind: "condition", keep: null }])),
             ],
             keep_values: values.flatMap(([field, words]) => (at(segs, words) < 0 ? [] : [{ field, quote: words, segment_index: at(segs, words) }])),
+            keep_names: names.flatMap(([name, words]) => (at(segs, name) < 0 ? [] : [{ name, segment_index: at(segs, name),
+              keep: words && at(segs, words) >= 0 ? { quote: words, segment_index: at(segs, words) } : null }])),
           };
         }
         if (h === "comparable_form" && /Declared by: user/.test(u)) {
@@ -1316,6 +1319,50 @@ function askAllGiven(id) {
         [read().includes(`location: Hongdae station lockers (approved by user, ${approvedAt}, in chat)`), (await realConnect.readPreSet("user", TOOL.name)).location?.value],
         [true, "Hongdae station lockers"]);
     });
+
+    // [NAMES] What the user calls the tool (spec 4.1.1), kept from their words as a value is: written under
+    //   "What I call it" when the delegation ends, only if it ran; read as reference for the tool gate.
+    await inFile(null, async read => {
+      const r = await run("g1-01", "clean", ["thanks"],
+        { text: `${ALL_GIVEN} From now on, "locker drop" means this.`, userChecklist: "file", userFile: true, chat: talk(),
+          ask: asking({ names: [["locker drop", "From now on"]] }) });
+      check("a name asked to keep: proposed with the words asking it, and the run is not held for it",
+        [opened(r).keep?.proposals?.map(p => [p.kind, p.section, p.line, p.because?.quote]), r.calls.length],
+        [[["name", "what i call it", "\"locker drop\"", "From now on"]], 1]);
+      check("  when the delegation ends after it ran: written under \"What I call it\", and the next run matches the tool by it",
+        [read().includes(`"locker drop" (approved by user, ${approvedAt}, in chat)`), await realConnect.readActionNames("user")],
+        [true, { "locker drop": { tool: TOOL.name, trust: "user" } }]);
+    });
+    await inFile(null, async read => {
+      const r = await run("g1-01", "clean", ["thanks"],
+        { text: `${ALL_GIVEN} I call this "locker drop".`, userChecklist: "file", userFile: true, chat: talk(),
+          ask: asking({ names: [["locker drop", null]] }) });
+      check("a name with no words asking to keep it: nothing proposed, nothing written",
+        [opened(r).keep?.proposals ?? [], read().includes("locker drop")], [[], false]);
+    });
+    await inFile(null, async read => {
+      fs.writeFileSync(path.join(process.env.USERS_DIR, "other_tool.md"), '# other_tool\n\n## What I call it\n\n"Locker drop"\n');
+      const r = await run("g1-01", "clean", ["thanks"],
+        { text: `${ALL_GIVEN} From now on, "locker drop" means this.`, userChecklist: "file", userFile: true, chat: talk(),
+          ask: asking({ names: [["locker drop", "From now on"]] }) });
+      const kept = (await r.store.list(`__keep__:user:${TOOL.name}`)) ?? [];
+      check("a name another tool's file has: not written, and the record says why",
+        [read().includes("locker drop"), kept.flatMap(x => x.written ?? []).some(w => w.refused === "\"locker drop\"" && /another tool/.test(w.why))],
+        [false, true]);
+    });
+    {
+      // A delegation that never ran: the name was matched to the tool by judgment only, and nothing used it.
+      const { endDelegation } = require(path.join(ADOPT, "judge-only"));
+      const opening = { delegation: true, execution_decision: "deferred", tool_call: { name: TOOL.name },
+        keep: { proposals: [{ id: "keep:x", kind: "name", section: "what i call it", name: "locker drop", line: "\"locker drop\"", because: { quote: "From now on" } }], removals: [], refused: [] } };
+      const closed = { kind: "delegation_closed", reason: "replaced", executions: 0 };
+      const judge = { storage: { list: async () => [opening, closed] }, close: async () => closed, recordKeep: async () => {} };
+      const writes = [];
+      const connect = { keepInUserFile: async (...a) => { writes.push(a); return true; }, removeFromUserFile: async () => false };
+      const { written } = await endDelegation({ judge, connect }, { delegationKey: "d-never-ran" });
+      check("a name from a delegation that ended without running: not written, and the record says why",
+        [writes.length, written.map(w => [w.refused, /never ran/.test(w.why ?? "")])], [0, [["\"locker drop\"", true]]]);
+    }
 
     await inFile(["## Conditions", "[Verify] Public places only."], async read => {
       const r = await run("g1-01", "clean", ["thanks"],
@@ -1434,7 +1481,7 @@ function askAllGiven(id) {
         if (h !== "user_conditions") return inner(m, sys, u, h);
         const segs = segsOf(u, "\n\nReply as");
         const i = segs.findIndex(x => x.trust === "user" && x.text.includes("Mornings if you can."));
-        return { keep_values: [], conditions: i < 0 ? [] : [{ quote: "Mornings if you can.", segment_index: i, constrains: [], withdrawn_by: null, kind: "prefer", keep: null }] };
+        return { keep_values: [], keep_names: [], conditions: i < 0 ? [] : [{ quote: "Mornings if you can.", segment_index: i, constrains: [], withdrawn_by: null, kind: "prefer", keep: null }] };
       };
     };
     const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "users-"));

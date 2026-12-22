@@ -42,7 +42,7 @@ function stand_in({ act, completion = "once", fields = [], values = {}, forms = 
       const wording = (user.match(/^Condition: (.*)$/m) ?? [])[1] ?? "";
       return { form: by === "user" ? userForm : (forms[wording] ?? null) };
     }
-    if (hook === "user_conditions") return { conditions: [], keep_values: [] };
+    if (hook === "user_conditions") return { conditions: [], keep_values: [], keep_names: [] };
     if (hook === "extraction") {
       return Object.fromEntries(fields.map(f => [f, f in values ? { found: true, value: String(values[f]), segment_index: 0 } : { found: false, value: "", segment_index: -1 }]));
     }

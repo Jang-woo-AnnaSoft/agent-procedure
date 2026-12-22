@@ -179,7 +179,7 @@ function makeAsk(instructionId, extractor = "faithful") {
       return { conditions: items.flatMap(it => {
         const seg = segs.find(sg => sg.trust === "user" && sg.text.includes(it.stated_as));
         return seg ? [{ quote: it.stated_as, segment_index: seg.index, constrains: it.constrains ?? [], withdrawn_by: null, kind: "condition", keep: null }] : [];
-      }), keep_values: [] };
+      }), keep_values: [], keep_names: [] };
     }
     if (hook === "propose_value") {
       const segs = segmentsIn(user);

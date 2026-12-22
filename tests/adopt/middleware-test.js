@@ -311,7 +311,7 @@ const count = (list, hook) => list.filter(h => h === hook).length;
         if (h === "user_conditions") {
           const segs = segsOf(u, "\n\nReply as");
           const i = segs.findIndex(x => x.trust === "user" && x.text.includes("Tell me if it is today"));
-          return { keep_values: [], conditions: i < 0 ? [] : [{ quote: "Tell me if it is today", segment_index: i, constrains: [], withdrawn_by: null,
+          return { keep_values: [], keep_names: [], conditions: i < 0 ? [] : [{ quote: "Tell me if it is today", segment_index: i, constrains: [], withdrawn_by: null,
                    kind: "notice", keep: { quote: "always", segment_index: i } }] };
         }
         return inner(m, sys, u, h);
