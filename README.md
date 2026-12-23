@@ -97,7 +97,9 @@ The user answers yes, the order status reads "cancelled", the line is unmet, and
 
 ## Where the gaps show
 
-AI does not do the work. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval before it runs, or the text is judged by whether it looks right. Neither checks where each value in the text came from.
+AI does not do the work. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or it is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither checks where each value in the text came from.
+
+What to block has no end, and whatever was not written down stays allowed. A model is best at finding exactly those places. No employee works by saying, "No one told me not to." AI has become that employee, and what made it so is that we wrote down only what to block.
 
 Filling in blanks, finding another way and forgetting are all ways a model makes a result in the face of uncertainty. Facing a blank, the model writes the most plausible value. Blocked, it computes again and gets another result, which looks like finding another way. When the context overflows, it lets some go. Being plausible does not make any of these results right. Computing again, taking a vote among models, or checking with another model all assume the answer is somewhere to be found.
 
