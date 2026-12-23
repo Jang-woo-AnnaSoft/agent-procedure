@@ -23,5 +23,5 @@
   "dependencies": {
     "@anthropic-ai/sdk": "*"
   },
-  "license": "SEE LICENSE IN ../LICENSE.md"
+  "license": "SEE LICENSE IN ../../LICENSE.md"
 }
