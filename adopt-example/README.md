@@ -403,6 +403,11 @@ lines for its values, or, when a value it needs has no other source and the user
 that value in a form. Whether a call from the agent repeats an earlier
 one is not the gate's to judge.
 
+**The waiting time** (spec 4.5). A question asked when an execution comes waits five minutes for its
+answer. To change it, give `limits` to `createJudge` or `preflightMiddleware`:
+`limits: { answerWaitMinutes: 10 }`. After that time, the next call of that unit is recorded as
+`user_unavailable`, answered or not: it does not run, and the question is not asked again.
+
 **When a delegation ends** (spec 3.3). It closes when its instruction is complete. One that is done
 once it ran (a payment, a pickup) is closed by the gate when its call was made: executed, or failed, since
 a failed call may still have had its effect (the end says which). If it was set up for a time that came
