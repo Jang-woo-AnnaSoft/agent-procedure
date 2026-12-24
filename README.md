@@ -169,6 +169,8 @@ A model fills a blank with a plausible value, and when blocked, takes another ro
 
 The rules an execution needs, split by who declares them. This split is the core of the design (spec §4). The fixed checklist settles the intent, the provider's the values and conditions, and the user's the range of those values and conditions. Every item in all three is checked and recorded as its own slot.
 
+Pieces of this already exist: settings layered for an organization and its users, hints a provider attaches to a tool. This specification splits them into three checklists and checks them together, with sources, at every run.
+
 **Fixed** — which tool, when, and how far it runs. Applied the same way to every execution. It settles the execution unit.
 
 **Provider** — the values each tool needs sit in the MCP input schema or inside the agent. Its conditions are today missing or scattered.
@@ -178,6 +180,11 @@ The rules an execution needs, split by who declares them. This split is the core
 ---
 
 ## The code
+
+Software once refused to leave a required field empty: a database column could be NOT NULL. For an agent, bringing that back is not enough. Two more things are needed:
+
+- **A place to write "not known."** When "unknown" can be written down, nothing has to be made up.
+- **Where each value came from:** what the user said, what was looked up, or what the model guessed. A guess is treated the same as a blank.
 
 In code, the procedure runs as two gates, in the library [`execution-state-preflight.js`](./execution-state-preflight.js). Neither produces a value or a justification, and neither executes. They retrieve values, compare them against declared conditions, determine whether execution is permitted, and record why.
 
