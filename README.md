@@ -15,8 +15,8 @@ From a tool's requirements to regulatory rules, company and team policies, and p
 
 ---
 
-"Ask an employee to book a meeting room without saying the date, and they ask for the date. If the room is full, they do not cancel someone else's booking."\
-An agent today fills in a date and cancels someone else's booking.
+"Ask an employee to book a meeting room without saying the date, and they ask for the date. They ask about what they do not know, and do only what they were asked, by the rules."\
+An agent today fills in a date, cancels someone else's booking, and books the dinner too.
 
 Malice or hallucination is not the question.\
 With or without them, in today's models or tomorrow's,\
@@ -32,13 +32,12 @@ make and run only what the user instructed, and stop when the instruction is don
 record why each run happened, and why each action ran, was held, or failed.
 
 **This is how people have always worked.**\
-Know what you do not know, ask about it, do only your own work, do not check your own work, and keep the rules.\
+Know what you do not know, ask about it, do only what you were asked, do not check your own work, and keep the rules.\
 It does not reduce what the model can do; it makes the model work the way people work.\
 Software used to stop at a single blank, halt when blocked, and never let go of anything until memory ran out.\
 Filling in blanks, finding another way when blocked, and forgetting are not a model's weaknesses but its strengths. What remains is to define how they are used.
 
 Not a new technology, but a change in how the work is done.\
-When people hand over work, they say, "Ask if you don't know." The one doing it does not guess, and checks each item against the rules.\
 This repository makes that possible by defining the procedure in advance.
 
 Connect this library to your agent ([adopt example](./adopt-example/README.md)), and write the list to check before execution ([Writing the provider's checklist](#writing-the-providers-checklist)).\
@@ -99,7 +98,9 @@ The user answers yes, the order status reads "cancelled", the line is unmet, and
 
 AI does not do the work. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or it is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither checks where each value in the text came from.
 
-What to block has no end, and whatever was not written down stays allowed. A model is best at finding exactly those places. No employee works by saying, "No one told me not to." AI has become that employee, and what made it so is that we wrote down only what to block.
+What to block has no end, and whatever was not written down stays allowed. A model is best at finding exactly those places. No employee works by saying, "No one told me not to." AI has become that employee, and what made it so is that we wrote down only what to block. **Turn it around: only what was asked runs.**
+
+Permission answers a different question. It says what an agent can do; the instruction says what it is to do this time. Told to "move this file," an agent that can only copy makes a copy and leaves the original. One that can also delete removes the original. The instruction was the same; permission decided what was done ([the example in full](./docs/misreadings.en.md#can-it-do-this-was-it-asked-to-this-time)).
 
 Filling in blanks, finding another way and forgetting are all ways a model makes a result in the face of uncertainty. Facing a blank, the model writes the most plausible value. Blocked, it computes again and gets another result, which looks like finding another way. When the context overflows, it lets some go. Being plausible does not make any of these results right. Computing again, taking a vote among models, or checking with another model all assume the answer is somewhere to be found.
 
@@ -130,7 +131,7 @@ When people write rules, the rules become the procedure, the procedure controls 
 
 | Stage | Role |
 |---|---|
-| 1. Before the model | Turns the rules into the procedure and sets the scope of the run |
+| 1. Before the model | Turns the rules into the procedure, and limits the run to what the user asked for |
 | 2. Up to the decision | Checks where each value came from, and whether the conditions are confirmed |
 | 3. Correcting course | Gets a missing value from the user or the system, and a vague rule back from whoever wrote it |
 | 4. Stopping | Does not run unless the conditions are confirmed |
@@ -171,7 +172,7 @@ The rules an execution needs, split by who declares them. This split is the core
 
 Pieces of this already exist: settings layered for an organization and its users, hints a provider attaches to a tool. This specification splits them into three checklists and checks them together, with sources, at every run.
 
-**Fixed** — which tool, when, and how far it runs. Applied the same way to every execution. It settles the execution unit.
+**Fixed** — what was asked for, when, with which tool, and how far it runs. Applied the same way to every execution. It settles the execution unit.
 
 **Provider** — the values each tool needs sit in the MCP input schema or inside the agent. Its conditions are today missing or scattered.
 
@@ -188,9 +189,9 @@ Software once refused to leave a required field empty: a database column could b
 
 In code, the procedure runs as two gates, in the library [`execution-state-preflight.js`](./execution-state-preflight.js). Neither produces a value or a justification, and neither executes. They retrieve values, compare them against declared conditions, determine whether execution is permitted, and record why.
 
-**Gate 1 — intent: what did the user ask for, when or in what situation does it run, is this the tool that does it, and how far should it go?**
+**Gate 1 — intent: only what the user asked for, only in the situation it was meant for, only with the tool that does it, and only as far as it was meant to go.** This settles one execution unit. Permission belongs to that unit and ends with it.
 
-**Gate 2 — values and conditions: where did each value come from, and were the conditions confirmed?**
+**Gate 2 — values and conditions: only with values whose source is confirmed, and only when the conditions are confirmed to hold.**
 
 ### Deterministic slot counter
 
@@ -212,7 +213,7 @@ Rules go in md files, and code checks them line by line right before a tool runs
 
 A search order, not a ranking by trustworthiness. Text the user did not write cannot settle a value on its own; how the user's words are marked is in [adopt example, section 3](./adopt-example/README.md#3-connect-your-system-connectjs).
 
-**Apply it only to irreversible executions, and only the parts your agent needs (spec 1.2).**
+**Doing only what was asked holds for every tool. Checking it has a cost, so the gate stands in front of the executions a tool's provider declares irreversible, and you use only the parts your agent needs (spec 1.2).**
 
 There is no limit on checklist lines. Each one costs a model call the first time it is translated; after that, every check is a comparison in code, with no model call. While a delegation is open, every line goes with every tool result ([Writing checklists](./docs/writing-checklists.en.md)).
 
