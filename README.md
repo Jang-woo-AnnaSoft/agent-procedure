@@ -162,7 +162,7 @@ A model fills a blank with a plausible value, and when blocked, takes another ro
 2. **A value not yet confirmed is UNKNOWN, and the model does not fill it.** Within a delegation, a model may make a value only in a field declared to be made then, and within the lines that bind that field.
 3. **Each condition is declared by the party that holds it:** the tool's provider, the user, or the adopting system. Not one team for everything: the provider declares the tool's conditions; the user, limits and preferences; the adopting system, the rules common to every execution.
 4. **Code, not the model, decides whether each condition holds.**
-5. **Every call to a tool goes through the gate. Whether it runs follows the decision record, which is kept along with every stop.** Checks that did not run are recorded too.
+5. **Every call to a gated tool goes through the gate. Whether it runs follows the decision record, which is kept along with every stop.** Checks that did not run are recorded too.
 6. **What cannot be confirmed is recorded as not confirmed and goes back to the party that can settle it:** the user, the system, or the party that declares it. What the user can answer goes to the user, what the system can look up goes to the system, and what was never declared goes to whoever declares it.
 
 ---
