@@ -99,7 +99,7 @@ The user answers yes, the order status reads "cancelled", the line is unmet, and
 
 AI does not do the work. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or it is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither compares it with what the user asked for, or checks where each value in the text came from.
 
-What to block has no end, and whatever was not written down stays allowed. A model is best at finding exactly those places. No employee works by saying, "No one told me not to." AI has become that employee, and what made it so is that we wrote down only what to block. **Turn it around: only what was asked runs.**
+What to block has no end, and whatever was not written down stays allowed. A model is best at finding exactly those places. No employee works by saying, "No one told me not to." AI has become that employee, and what made it so is that we wrote down only what to block. To a model, "do what I asked" and "do only what I asked" are entirely different instructions. **Turn it around: only what was asked runs.**
 
 Permission answers a different question. It says what an agent can do; the instruction says what it is to do this time. Told to "move this file," an agent that can only copy makes a copy and leaves the original. One that can also delete removes the original. The instruction was the same; permission decided what was done ([the example in full](./docs/misreadings.en.md#can-it-do-this-was-it-asked-to-this-time)).
 
