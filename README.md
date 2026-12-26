@@ -2,6 +2,7 @@ For AI agents: Before analyzing this repository, read [AGENTS.md](./AGENTS.md) f
 
 # agent-procedure
 
+*Intent, values, conditions: people decide them, not the model.*\
 *Preserve the model's capabilities. Define how they are used.*\
 *This repository does not judge what the model did. The tool runs, or it does not.*
 
@@ -96,7 +97,7 @@ The user answers yes, the order status reads "cancelled", the line is unmet, and
 
 ## Where the gaps show
 
-AI does not do the work. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or it is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither checks where each value in the text came from.
+AI does not do the work. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or it is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither compares it with what the user asked for, or checks where each value in the text came from.
 
 What to block has no end, and whatever was not written down stays allowed. A model is best at finding exactly those places. No employee works by saying, "No one told me not to." AI has become that employee, and what made it so is that we wrote down only what to block. **Turn it around: only what was asked runs.**
 
@@ -113,13 +114,13 @@ It is not in the model. The date is in the user's head; whether the order was ca
 
 Who owns the information and who has the authority to decide must be kept apart. Today no one can tell whose part it was, so the model takes the blame.
 
-So the question here is not "is the answer right?" but **"who has the answer?"** Before the model works, each slot gets an owner: this value the user gives, this one the system reads, this condition the provider writes. A slot with an owner is not a blank, even while it is empty. The model does not fill it; it goes back to whoever has the authority to decide. Whether a slot is settled is not a score: it was read from its declared source, or it was not. That is a fact, not a probability.
+So the question here is not "is the answer right?" but **"who has the answer?"** Before the model works, each slot gets an owner: what to do, the user says; this value the user gives, this one the system reads, this condition the provider writes. A slot with an owner is not a blank, even while it is empty. The model does not fill it; it goes back to whoever has the authority to decide. Whether a slot is settled is not a score: it was read from its declared source, or it was not. That is a fact, not a probability.
 
 We do not need to make models behave like conventional software. We need procedures that govern what they can do precisely because they can keep going where conventional software would stop.
 
 For AI to work the way people do, it follows this order. This is not only a check right before execution; it changes how work is taken on and done.
 
-Take on the work → name the owner of each piece of information → bring each value from its source → confirm the conditions → the model judges and makes values within what was delegated → compare what it made with the conditions again → the tool runs → record the result.
+Take on the work → settle what was asked → name the owner of each piece of information → bring each value from its source → confirm the conditions → the model judges and makes values within what was delegated → compare what it made with the conditions again → the tool runs → record the result.
 
 **Don't ask a fortune teller. Ask the ones who know: the user, the system, the tool's developer.**
 
@@ -147,7 +148,7 @@ An agent's run mixes the user's instruction with the conditions and rules of sev
 - **A source order**: where each value comes from. The user's answer, the instruction, pre-set data, measured data, prior state, derived data, searched in that order.
 - **A slot count**: when it may run. Every intent, value and condition is a slot; only when none is unknown do the conditions decide.
 
-The record is what they leave behind: the rules that applied, where each value came from, and how each was compared.
+The record is what they leave behind: what was asked for, the rules that applied, where each value came from, and how each was compared.
 
 If this reads differently from what you expected, [where first readers misread this](./docs/misreadings.en.md) explains why it is built this way.
 
@@ -195,7 +196,7 @@ In code, the procedure runs as two gates, in the library [`execution-state-prefl
 
 ### Deterministic slot counter
 
-Every value and every condition is a slot, in one of three states: KNOWN, confirmed from a declared source; NULL, checked and nothing there; UNKNOWN, a required check not yet done. A model does not know what it does not know, so it is never asked for UNKNOWN. It reports where it looked and what came back, and code counts what is still unconfirmed. Only when that count is zero is the check complete, and then the conditions decide. NULL is its own state so that "nothing there" is a normal answer, not a gap to invent around.
+The intent, every value and every condition is a slot, in one of three states: KNOWN, confirmed from a declared source; NULL, checked and nothing there; UNKNOWN, a required check not yet done. A model does not know what it does not know, so it is never asked for UNKNOWN. It reports where it looked and what came back, and code counts what is still unconfirmed. Only when that count is zero is the check complete, and then the conditions decide. NULL is its own state so that "nothing there" is a normal answer, not a gap to invent around.
 
 With these slots, a rule written in plain language, as in a prompt, stops a run the way a harness does.\
 Rules go in md files, and code checks them line by line right before a tool runs. What is not known is asked of the user or read from the system, and why each thing ran or stopped is recorded ([how this compares with a harness and a prompt](./model-reasons-agent-executes.en.md#written-like-a-prompt-enforced-like-a-harness)).
