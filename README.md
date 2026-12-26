@@ -97,9 +97,9 @@ The user answers yes, the order status reads "cancelled", the line is unmet, and
 
 ## Where the gaps show
 
-AI does not do the work. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or it is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither compares it with what the user asked for, or checks where each value in the text came from.
+AI does not do the work. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or a run is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither compares it with what the user asked for, or checks where each value in the text came from.
 
-What to block has no end, and whatever was not written down stays allowed. A model is best at finding exactly those places. No employee works by saying, "No one told me not to." AI has become that employee, and what made it so is that we wrote down only what to block. To a model, "do what I asked" and "do only what I asked" are entirely different instructions. **Turn it around: only what was asked runs.**
+What to block has no end, and whatever was not written down stays allowed. A model is best at finding exactly those places. No employee should work by saying, "No one told me not to." AI has become that employee, and what made it so is that we wrote down only what to block. To a model, "do what I asked" and "do only what I asked" are entirely different instructions. **Turn it around: only what was asked runs.**
 
 Permission answers a different question. It says what an agent can do; the instruction says what it is to do this time. Told to "move this file," an agent that can only copy makes a copy and leaves the original. One that can also delete removes the original. The instruction was the same; permission decided what was done ([the example in full](./docs/misreadings.en.md#can-it-do-this-was-it-asked-to-this-time)).
 
@@ -162,7 +162,7 @@ A model fills a blank with a plausible value, and when blocked, takes another ro
 2. **A value not yet confirmed is UNKNOWN, and the model does not fill it.** Within a delegation, a model may make a value only in a field declared to be made then, and within the lines that bind that field.
 3. **Each condition is declared by the party that holds it:** the tool's provider, the user, or the adopting system. Not one team for everything: the provider declares the tool's conditions; the user, limits and preferences; the adopting system, the rules common to every execution.
 4. **Code, not the model, decides whether each condition holds.**
-5. **Every call to a tool goes through the gate, and whether it runs follows the decision record, which is kept,** stops included. Checks that did not run are recorded too.
+5. **Every call to a tool goes through the gate. Whether it runs follows the decision record, which is kept along with every stop.** Checks that did not run are recorded too.
 6. **What cannot be confirmed is recorded as not confirmed and goes back to the party that can settle it:** the user, the system, or the party that declares it. What the user can answer goes to the user, what the system can look up goes to the system, and what was never declared goes to whoever declares it.
 
 ---
