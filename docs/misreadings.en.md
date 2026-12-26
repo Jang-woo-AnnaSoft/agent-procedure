@@ -27,7 +27,29 @@ A model reads it the same way. Where input is missing or a measurement looks odd
 
 - **Not a validator or a guardrail.** It does not judge whether a value is right or an action is proper. It counts and records whether each was confirmed from its declared source. A completed check does not mean the conditions are met ([spec 3.4](../spec.en.md)). The correctness of the work is not the gate's job.
 - **Not a layer of permissions, policy, alignment, or hallucination handling.** It is the layer of work procedure and record.
-- **Not "run unless forbidden."** A condition never creates a reason to run. Only what is confirmed within the execution unit the user stated runs.
+- **Not "run unless forbidden," but "run only what was asked."** A condition never creates a reason to run. Only what is confirmed within the execution unit the user stated runs.
+
+### Can it do this? Was it asked to, this time?
+
+Permission asks the first question. This repository asks the second, after permission has passed.
+
+The user says, "Move this file." It means the file is in the new place and no longer in the old one. What an agent does with it today depends on what it is allowed to do:
+
+| The agent can | What it does | What is left | Permission check |
+|---|---|---|---|
+| Only copy | Copies the file and says, "Moved." | Two files. Less was done than was asked. | Passes |
+| Also delete | Deletes the original and writes the copy | If the write fails, no file at all. | Passes |
+
+The same instruction, two different acts, and permission chose between them. Here, the instruction decides, and what it means does not change with what the agent is allowed to do:
+
+| The agent can | What happens |
+|---|---|
+| Only copy | A copy is not the change that was asked for, so it does not run as a move. The user is asked: "I cannot delete the original. Shall I only copy it?" |
+| Also delete | The delete tool carries its provider's line: `[Required] The original is deleted only after the copy in the new place is confirmed to match it.` |
+
+The gate stands here because the tool's provider declared both tools irreversible. That is the provider's to declare, not the model's or the adopting system's to guess. A copy looks harmless, but it can overwrite a file of the same name, or land where others have already seen it.
+
+Whether a copy counts as a move is read by the model and kept in the record as its judgment; code alone does not prove it ([spec 8.1](../spec.en.md)).
 
 ## What the labels and words mean
 
