@@ -204,11 +204,11 @@ LLM Output ─> [External Declarative Slots] ─> [Deterministic Gate Counter]
 
 Validation today looks at values only. The input schema checks a value's type and format, and has no place for intent or conditions (2.5). This specification adds intent and conditions to what is validated, alongside values.
 
-- Intent: the execution unit the user wants in this request. It has four parts.
+- Intent: what the user wants in this request. It has three parts: act, timing and completion.
   - Act: what state change is wanted, and for what. It is settled from the user's words in this request, with its location specified (5.2), and nothing else fills it. The user may call the act by a name other than the tool name the system set, and which name points to which tool differs from user to user.
   - Timing: whether it runs now, or at a given time or when a given event happens. A time inside the act is an argument, not a timing. Only when the call itself is put off is it scheduled or conditional.
   - Completion: what, once done, ends this instruction. Some instructions end once they have run; others go on until someone says they are over.
-  - Tool: whether that tool actually provides the requested state change.
+- Tool matching: not part of the intent. Once the intent is settled, it compares whether the tool actually provides the requested state change. It is counted as a slot too. The three parts of the intent and the tool match, all confirmed, make one execution unit.
 - Value: what goes into that unit's tool arguments. What is needed, its format, and what counts as the value, the provider declares; the blanks that remain, the user fills, and a value only the system can answer, the system fills. After a delegation has started, a model may make a value within it (derived_data, 5.2).
   - Words are easily misread. A range or a negation the user stated can be read as a value, and the gate only compares the words with the user's text (5.2). That is why criteria for the ruling are needed. For example, a time is a single point, and a range is not a value.
   - Who may give a value is marked with a label. A value that may be confirmed only from a system source is marked [Required]; it is not filled from the user's words or answers. A value the user must give is marked [Verify]; a value the user did not give directly becomes the value only with the user's approval. A value confirmed by measurement inside a range the user set is approved in advance by that range.
@@ -269,7 +269,7 @@ Every intent, value, and condition item is registered in an external checklist, 
 
 ### 4.1 Fixed Checklist: settles the execution unit. Applies to every call that goes through the gate (Section 1).
 
-- Intent (3.3) is confirmed here: the act, the timing, the completion and the tool.
+- The intent (3.3), which is the act, the timing and the completion, is confirmed here, and so is whether the tool fits that intent (tool matching).
 - The act is settled only from the user's words in this request, and nothing else fills it.
 
 **Role of the fixed checklist: the minimum needed to settle the execution unit. Tool matching depends on the act and the timing, so it comes before the user checklist.**
@@ -303,7 +303,7 @@ Every intent, value, and condition item is registered in an external checklist, 
 - The context within the execution unit, ranges of values and state, checks before execution or termination, safety (conditions in 3.3), and what the user would like ([Prefer], 3.3).
 - Of the values the provider declares, the blanks the user is to give are filled by the user (values in 3.3).
 
-**Role of the user checklist: sets the ranges of values and state within the settled execution unit. It is filled in after the unit is settled, so it comes after the fixed checklist.**
+**Role of the user checklist: by writing values down or adding ranges, it narrows the settled execution unit. It does not add an act that was not asked for in this request. It is filled in after the unit is settled, so it comes after the fixed checklist.**
 
 ### 4.4 When checklists are obtained and slots are created
 
