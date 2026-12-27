@@ -152,6 +152,10 @@ An agent's run mixes the user's instruction with the conditions and rules of sev
 
 The record is what they leave behind: what was asked for, the rules that applied, where each value came from, and how each was compared.
 
+**Don't know? Ask, and try again.**\
+**Got it wrong? Fix the procedure, and go on.**\
+**To fix it, know the cause.**
+
 If this reads differently from what you expected, [where first readers misread this](./docs/misreadings.en.md) explains why it is built this way.
 
 ---
