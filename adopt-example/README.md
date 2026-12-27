@@ -55,6 +55,20 @@ way: the middleware reads the record with its `whyNotReady`.
 You also need the library, [`execution-state-preflight.js`](../execution-state-preflight.js): one
 file, no dependencies. Copy it next to this folder or into it.
 
+**When each file is made, and by whom.**
+
+| | Files | When | Who writes it |
+|---|---|---|---|
+| For everything | the files in this folder | once, when you adopt it | the team that runs the agent |
+| Per tool | `tool.json`, `checklist/` | when the tool is connected | whoever is in charge of that tool |
+| Per user | `users/<tool id>.md` | when the user first keeps something for that tool | the gate, on the user's yes |
+
+Where one company builds both the agent and its tools, each tool still has someone in charge of it, and
+that person writes its checklist: they know when it must not run. A tool with no conditions has no
+checklist; check that when you connect it, because a checklist left out by mistake looks the same. A tool
+on an MCP server cannot bring its checklist with it yet, so you write it when you connect the tool
+(section 1).
+
 ## 1. Declare the tool: `tool.json` and `checklist/`
 
 You build the tool, so you are its provider (spec 4.2), and you write its rules. The tool and its
