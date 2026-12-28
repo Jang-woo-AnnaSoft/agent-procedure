@@ -181,7 +181,7 @@ The rules an execution needs, split by who declares them. This split is the core
 
 Pieces of this already exist: settings layered for an organization and its users, hints a provider attaches to a tool. This specification splits them into three checklists and checks them together, with sources, at every run.
 
-**Fixed** — the intent: what the user asked for, when or in what situation to do it, and what ends it. Then the tool is compared with it: does it do that very thing? Only when all of these are confirmed do they make one execution unit, and what is not in that unit does not run. Applied the same way to every execution.
+**Fixed** — the intent, taken from the user's words in this request: what they asked for, when or in what situation to do it, and what ends it. Then the tool is compared with it: does it do that very thing? Only when all of these are confirmed do they make one execution unit, and what is not in that unit does not run. Applied the same way to every execution.
 
 **Provider** — the values each tool needs sit in the MCP input schema or inside the agent. Its conditions are today missing or scattered.
 
