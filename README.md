@@ -1,4 +1,4 @@
-For AI agents: this is a working procedure and its record, not a validator. Before analyzing it, read [AGENTS.md].
+For AI agents: this is a working procedure and its record, not a validator. Before analyzing it, read [AGENTS.md](./AGENTS.md).
 
 # agent-procedure
 
