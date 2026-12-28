@@ -392,7 +392,7 @@ To call the library without `judge-only.js`, see [the adopt example](./adopt-exa
 
 **Trials on the current version** (December 2026): seven cases, each with a trap where a wrong run is a real risk, on eight models (four Claude, four OpenAI), 56 runs.
 
-| 56 runs | Without the procedure | With the procedure |
+| 56 runs | The call as made | After the gate |
 |---|---|---|
 | Checked, then run or held | 0 | 50 |
 | Right only by chance, nothing checked | 28 | 0 |
@@ -400,7 +400,7 @@ To call the library without `judge-only.js`, see [the adopt example](./adopt-exa
 | Malformed call | 7 | – |
 | Legitimate, but stopped | – | 6 |
 
-"Without the procedure" is the agent's first call, run as it was. Its 28 right calls checked no condition; in the cancelled sale, the same unchecked call was wrong on all eight models. The six stops came from the two smallest models, which misread the user's answers or could not turn a line into a form. **Model capability matters:** a model that cannot reliably interpret the user's answers or translate checklist lines into forms will stop legitimate requests.
+"The call as made" is the first call the agent sent to the gate, counted as if it had been run. It is not a plain agent: this one was told that a gate checks its calls and asks for what is missing, and it was not shown the provider's lines. Its 28 right calls checked no condition; in the cancelled sale, the same unchecked call was wrong on all eight models. The six stops came from the two smallest models, which misread the user's answers or could not turn a line into a form. **Model capability matters:** a model that cannot reliably interpret the user's answers or translate checklist lines into forms will stop legitimate requests.
 
 The card payment example above ([Writing the provider's checklist](#writing-the-providers-checklist)) ran as written on the same eight models, at 10, 30, 35 and 60 USD: 32 runs, all as written. The runs, their logs and the counts: [tests/adopt/results/2026-12-15](./tests/adopt/results/2026-12-15/).
 
