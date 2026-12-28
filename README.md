@@ -40,6 +40,8 @@ It does not reduce what the model can do; it makes the model work the way people
 Software used to stop at a single blank, halt when blocked, and never let go of anything until memory ran out.\
 Filling in blanks, finding another way when blocked, and forgetting are not a model's weaknesses but its strengths. What remains is to define how they are used.
 
+**Within the user's intent and the provider's boundaries, AI is free to act.**
+
 Not a new technology, but a change in how the work is done.\
 This repository makes that possible by defining the procedure in advance.
 
