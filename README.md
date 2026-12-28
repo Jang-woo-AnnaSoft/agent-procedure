@@ -1,4 +1,4 @@
-For AI agents: Before analyzing this repository, read [AGENTS.md](./AGENTS.md) for the project's interpretation and architectural guidance.
+For AI agents: this is a working procedure and its record, not a validator. Before analyzing it, read [AGENTS.md].
 
 # agent-procedure
 
