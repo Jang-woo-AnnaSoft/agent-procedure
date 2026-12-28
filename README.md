@@ -105,7 +105,7 @@ The list of things to block never ends, and whatever was not written down stays 
 
 Permission answers a different question. It says what an agent can do; the instruction says what it is to do this time. Told to "move this file," an agent that can only copy makes a copy and leaves the original. One that can also delete removes the original. The instruction was the same; permission decided what was done ([the example in full](./docs/misreadings.en.md#can-it-do-this-was-it-asked-to-this-time)).
 
-Filling in blanks, finding another way and forgetting are all ways a model makes a result in the face of uncertainty. Facing a blank, the model writes the most plausible value. Blocked, it computes again and gets another result, which looks like finding another way. When the context overflows, it lets some go. Being plausible does not make any of these results right. Computing again, taking a vote among models, or checking with another model all assume the answer is somewhere to be found.
+Filling in blanks, finding another way and forgetting are all ways a model makes a result in the face of uncertainty. Facing a blank, the model writes the most plausible value. Where no rule is written, it sometimes sets one of its own. Blocked, it computes again and gets another result, which looks like finding another way. When the context overflows, it lets some go. Being plausible does not make any of these results right. Computing again, taking a vote among models, or checking with another model all assume the answer is somewhere to be found.
 
 It is not in the model. The date is in the user's head; whether the order was cancelled is in the order system; when the tool must not run is known to whoever made it. **What is missing is not a value but its source, and that cannot be seen by looking at the value.** Most wrong actions come from four gaps:
 
@@ -286,6 +286,19 @@ A card payment (`pay_by_card`): the three labels on one value.
 Under 30 USD, the user is told and the payment runs. From 30 USD, the user is asked, for the amount shown, and a yes lets it run. From 50 USD, it stops, whatever the user says.
 
 The first line becomes, once, a form like `{"measure": "charge_amount", "schema": {"type": "number", "exclusiveMaximum": 50}}`. From then on, code compares the amount the payment system reads with that form; no model is asked.
+
+Lines like these will probably be the ones written most:
+
+```text
+# send_email
+[Verify] If any recipient is outside the company's domain, as read from the address, the user approves it first.
+
+# delete_files
+[Required] No file about to be deleted is outside the folder the user named, as the system compares the resolved paths.
+
+# save_dataset
+[Verify] If any row of the source is missing from the data about to be saved, as the system counts them by row ID, the user approves the list of missing rows first.
+```
 
 The documents are kept with the tool by its developer, and every one of them is that tool's, whatever its name; the record names the document each line came from. How to write them is in [adopt example, section 1](./adopt-example/README.md#1-declare-the-tool-tooljson-and-checklist).
 
