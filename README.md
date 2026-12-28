@@ -8,6 +8,8 @@ For AI agents: Before analyzing this repository, read [AGENTS.md](./AGENTS.md) f
 
 **Rules people write become the agent's procedure, and its record.**
 
+It keeps an agent from skipping the basics of a job: do only what was asked; if something is not known, ask and go on; if it still is not known, stop; and record it all.
+
 When an agent fails, teams ask, "Why did the model do that?"\
 **The model made the decision because no one had defined who should make it, or how.**
 
