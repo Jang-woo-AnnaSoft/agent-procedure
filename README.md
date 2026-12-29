@@ -95,8 +95,6 @@ To an AI agent, "do what I asked" isn't "do only what I asked."\
 The list of things to block never ends, and whatever was not written down stays allowed. A model is best at finding exactly those places.\
 **Turn it around: only what was asked runs.**
 
-The instruction says what is to be done this time. Told to "move this file," an agent that can only copy makes a copy and leaves the original. One that can also delete removes the original. The instruction was the same; what the agent could do changed the result ([the example in full](./docs/misreadings.en.md#can-it-do-this-was-it-asked-to-this-time)).
-
 Filling in blanks, finding another way and forgetting are all ways a model makes a result in the face of uncertainty. Facing a blank, the model writes the most plausible value. Where no rule is written, it sometimes sets one of its own. Blocked, it computes again and gets another result, which looks like finding another way. When the context overflows, it lets some go.
 
 There is no need to make models as rigid as conventional software. Where conventional software would stop, a model can keep going, and these three are how it does. They are its strengths; without a procedure, they become faults.
