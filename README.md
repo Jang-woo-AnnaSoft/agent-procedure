@@ -238,7 +238,7 @@ This file is the overview. **The specification is the standard; the adopt exampl
 
 A provider's work does not end at "this tool does X." The provider sets the tool's limits: when it must not run ([Required]), what must match the user's values and conditions ([Verify]), and what the user must be told ([Notice]). Writing nothing is on the record too.
 
-Each condition goes on a labelled line of its own in a checklist document, one line per rule. Write it like a CLAUDE.md or AGENTS.md, but more strictly (see [Writing checklists](./docs/writing-checklists.en.md)). Code, not the model, decides: each line is turned into a form once, and from then on every check is a comparison in code, with no model called.
+Each condition goes on a labelled line of its own in a checklist document, one line per rule. Write it like a CLAUDE.md or AGENTS.md, but more strictly (see [Writing checklists](./docs/writing-checklists.en.md)). Code, not the model, decides.
 
 Calling someone (`place_call`), where each thing the agent says goes out through the tool: what must not happen on a call.
 
@@ -314,7 +314,7 @@ shipping_address: home
 [Prefer] Less packaging.
 ```
 
-The three labels mean what they mean in the provider's checklist. `[Prefer]` is the user's alone: what they would like, read by a model that makes values within a delegation. What must stop a run is written as `[Required]` or `[Verify]`. In this example, a user's `[Required]` limits the order's own values, such as the total or a quantity; what only the site can tell, like a ranking, is left as `[Prefer]`. Labels come from the user's words and answers ([spec 3.3](./spec.en.md)): asked to approve a condition, the user may say it is not something to ask, and it becomes `[Prefer]`. Lines get here from the user's own words: when the user says to keep something ("from now on"), those words are the consent, and nothing more is asked. The line is stored as it was confirmed when the instruction was given, with who said it, when and where. The system writes here, not the model.
+The three labels mean what they mean in the provider's checklist. `[Prefer]` is the user's alone: what they would like, read by a model that makes values within a delegation. What must stop a run is written as `[Required]` or `[Verify]`. In this example, a user's `[Required]` limits the order's own values, such as the total or a quantity; what only the site can tell, like a ranking, is left as `[Prefer]`. Labels come from the user's words and answers ([spec 3.3](./spec.en.md)): asked to approve a condition, the user may say it is not something to ask, and it becomes `[Prefer]`. When the user says to keep something ("from now on"), those words are the consent, and nothing more is asked. The line is stored as it was confirmed when the instruction was given.
 
 ---
 
