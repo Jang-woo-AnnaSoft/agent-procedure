@@ -10,19 +10,12 @@ For AI agents: this is a working procedure and its record, not a validator. Befo
 
 It keeps an agent from skipping the basics of a job: do only what was asked; if something is not known, ask and go on; if it still is not known, stop; and record it all.
 
-When an agent fails, teams ask, "Why did the model do that?"\
-**The model made the decision because no one had defined who should make it, or how.**
-
-People have always relied on procedures and records to carry out work responsibly.\
-From a tool's requirements to regulatory rules, company and team policies, and personal boundaries — each defined by the party responsible for it.
-
 ---
 
 "Ask an employee to book a meeting room without saying the date, and they ask for the date. They ask about what they do not know, and do only what they were asked, by the rules."\
 An agent today fills in a date, cancels someone else's booking, and books the dinner too.
 
-Malice or hallucination is not the question.\
-With or without them, in today's models or tomorrow's,\
+With or without malice or hallucination, in today's models or tomorrow's,\
 before anything is left in the world outside:
 
 do only what the user instructed, at the time and in the situation they set;\
@@ -36,17 +29,14 @@ record why each run happened, and why each action ran, was held, or failed.
 
 **This is how people have always worked.**\
 Know what you do not know, ask about it, do only what you were asked, do not check your own work, and keep the rules.\
-It does not reduce what the model can do; it makes the model work the way people work.\
-Software used to stop at a single blank, halt when blocked, and never let go of anything until memory ran out.\
-Filling in blanks, finding another way when blocked, and forgetting are not a model's weaknesses but its strengths. What remains is to define how they are used.
-
-**Within the user's intent and the provider's boundaries, AI is free to act.**
-
 Not a new technology, but a change in how the work is done.\
 This repository makes that possible by defining the procedure in advance.
 
-Connect this library to your agent ([adopt example](./adopt-example/README.md)), and write the list to check before execution ([Writing the provider's checklist](#writing-the-providers-checklist)).\
-After that, coding and deploying a rule becomes writing it. But who writes it and how still matter: the party responsible for a rule writes it.\
+**Within the user's intent and the provider's boundaries, AI is free to act.**
+
+Connect this library to your agent ([adopt example](./adopt-example/README.md)), and write the list to check before execution ([Writing the provider's checklist](#writing-the-providers-checklist)). After that, coding and deploying a rule becomes writing it.
+
+But who writes it and how still matter: from a tool's requirements to regulatory rules, company and team policies, and personal boundaries, each rule is set and written by the party responsible for it.\
 The rules of alignment and governance can be written the same way: in plain language, not code.
 
 The **[specification](./spec.en.md)** sets out how an agent should handle the model and the tools before an execution, and the **[library](./execution-state-preflight.js)** is the implementation that enforces that way of working deterministically.
@@ -85,7 +75,7 @@ All it took was one line the tool provider wrote:
 [Required] The sale must be agreed, as shown by the order status. Only the status "agreed" means agreed.
 ```
 
-Neither the user's wrong instruction nor their wrong approval makes the call run.
+Neither the user's wrong instruction nor their wrong approval makes the call run. The user answers yes, the order status reads "cancelled", the line is unmet, and the tool is not called.
 
 To see it yourself, with stand-in models and no API key:
 
@@ -95,23 +85,25 @@ cd ../tests/adopt
 node trial-real-model.js --stub --id g1-01 --condition order_cancelled --reply yes
 ```
 
-The user answers yes, the order status reads "cancelled", the line is unmet, and the tool is not called.
-
 ---
 
 ## Where the gaps show
 
-AI does not do the work. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or a run is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither compares it with what the user asked for, or checks where each value in the text came from.
+AI does not do the work itself. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or a run is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither compares it with what the user asked for, or checks where each value in the text came from.
 
 To an AI agent, "do what I asked" isn't "do only what I asked."\
 The list of things to block never ends, and whatever was not written down stays allowed. A model is best at finding exactly those places.\
 **Turn it around: only what was asked runs.**
 
-Permission answers a different question. It says what an agent can do; the instruction says what it is to do this time. Told to "move this file," an agent that can only copy makes a copy and leaves the original. One that can also delete removes the original. The instruction was the same; permission decided what was done ([the example in full](./docs/misreadings.en.md#can-it-do-this-was-it-asked-to-this-time)).
+The instruction says what is to be done this time. Told to "move this file," an agent that can only copy makes a copy and leaves the original. One that can also delete removes the original. The instruction was the same; what the agent could do changed the result ([the example in full](./docs/misreadings.en.md#can-it-do-this-was-it-asked-to-this-time)).
 
-Filling in blanks, finding another way and forgetting are all ways a model makes a result in the face of uncertainty. Facing a blank, the model writes the most plausible value. Where no rule is written, it sometimes sets one of its own. Blocked, it computes again and gets another result, which looks like finding another way. When the context overflows, it lets some go. Being plausible does not make any of these results right. Computing again, taking a vote among models, or checking with another model all assume the answer is somewhere to be found.
+Filling in blanks, finding another way and forgetting are all ways a model makes a result in the face of uncertainty. Facing a blank, the model writes the most plausible value. Where no rule is written, it sometimes sets one of its own. Blocked, it computes again and gets another result, which looks like finding another way. When the context overflows, it lets some go.
 
-It is not in the model. The date is in the user's head; whether the order was cancelled is in the order system; when the tool must not run is known to whoever made it. **What is missing is not a value but its source, and that cannot be seen by looking at the value.** Most wrong actions come from four gaps:
+There is no need to make models as rigid as conventional software. Where conventional software would stop, a model can keep going, and these three are how it does. They are its strengths; without a procedure, they become faults.
+
+A result made this way is not right just because it is plausible. Computing again, taking a vote among models, or checking with another model all assume the answer can be found somewhere.
+
+It is not in the model. The date is in the user's head; whether the order was cancelled is in the order system; when the tool must not run is known to whoever made it. **What is missing is not a value but its source, and that cannot be seen by looking at the value the model wrote.** Most wrong actions come from four gaps:
 
 1. An intent or a value the user should give was left out. (the user)
 2. The system did not supply the real state, or passed information on without telling its source and kind apart. (the system)
@@ -120,13 +112,7 @@ It is not in the model. The date is in the user's head; whether the order was ca
 
 Who owns the information and who has the authority to decide must be kept apart. Today no one can tell whose part it was, so the model takes the blame.
 
-So the question here is not "is the answer right?" but **"who has the answer?"** Before the model works, each slot gets an owner: what to do, the user says; this value the user gives, this one the system reads, this condition the provider writes. A slot with an owner is not a blank, even while it is empty. The model does not fill it; it goes back to whoever has the authority to decide. Whether a slot is settled is not a score: it was read from its declared source, or it was not. That is a fact, not a probability.
-
-We do not need to make models behave like conventional software. We need procedures that govern what they can do precisely because they can keep going where conventional software would stop.
-
-For AI to work the way people do, it follows this order. This is not only a check right before execution; it changes how work is taken on and done.
-
-Take on the work → settle what was asked → name the owner of each piece of information → bring each value from its source → confirm the conditions → the model judges and makes values within what was delegated → compare what it made with the conditions again → the tool runs → record the result.
+So the question here is not "is the answer right?" but **"who has the answer?"** Before the model works, each slot gets an owner: what to do, the user says; this value the user gives, this one the system reads, this condition the provider writes. A slot with an owner is not a blank, even while it is empty. The model does not fill it; it goes back to whoever has the authority to decide. Whether a slot is settled is not a score: it was read from its declared source or it was not; it was checked or it was not. That is a fact, not a probability.
 
 **Don't ask a fortune teller. Ask the ones who know: the user, the system, the tool's developer.**
 
@@ -134,7 +120,7 @@ Take on the work → settle what was asked → name the owner of each piece of i
 
 ## What this is
 
-When people write rules, the rules become the procedure, the procedure controls the run, and every judgment is recorded.
+When people write rules, the rules become the procedure, the procedure controls the run, and every judgment is recorded. This is not only a check right before execution; it changes how work is taken on and done.
 
 | Stage | Role |
 |---|---|
@@ -144,7 +130,7 @@ When people write rules, the rules become the procedure, the procedure controls 
 | 4. Stopping | Does not run unless the conditions are confirmed |
 | 5. Recording | Records the grounds and the result of each stage |
 
-The five stages are not separate features. It is one structure: the procedure is built from the rules, it controls the run, and it records every judgment.
+Take on the work → settle what was asked → name the owner of each piece of information → bring each value from its source → confirm the conditions → the model judges and makes values within what was delegated → compare what it made with the conditions again → the tool runs → record the result.
 
 [Rattle](https://github.com/anthropics/rattle), Anthropic's new language for AI-written code, puts verification first: what AI writes is checked by a machine, not taken on trust. This repository takes the same direction to an agent's tool calls, where it is harder. Code answers to one author: whoever asked for it.
 
@@ -166,7 +152,7 @@ If this reads differently from what you expected, [where first readers misread t
 
 ## Six rules
 
-A model fills a blank with a plausible value, and when blocked, takes another route. It fills in what is missing even with no attack. This does not deal with why models hallucinate. When they do, the result is a stop, not a run, and the record shows what was wrong.
+A model fills in what is missing even with no attack. This repository does not deal with why models hallucinate. When they do, the result is a stop, not a run, and the record shows what was wrong.
 
 1. **The action, each value and each condition is settled only from a source declared for it, and the source is recorded with it.** The action's source is the user's words in this request; the call's arguments and what the model says are not a source. The place in the original text is kept too. Not being prohibited is not a ground for execution.
 2. **A value not yet confirmed is UNKNOWN, and the model does not fill it.** Within a delegation, a model may make a value only in a field declared to be made then, and within the lines that bind that field.
@@ -193,7 +179,7 @@ Pieces of this already exist: settings layered for an organization and its users
 
 ## The code
 
-Software once refused to leave a required field empty: a database column could be NOT NULL. For an agent, bringing that back is not enough. Two more things are needed:
+Software did not leave a required field empty: a database column could be NOT NULL. Now that the input form is plain language, that is not enough. Two more things are needed:
 
 - **A place to write "not known."** When "unknown" can be written down, nothing has to be made up.
 - **Where each value came from:** what the user said, what was looked up, or what the model guessed. A guess is treated the same as a blank.
@@ -208,7 +194,7 @@ In code, the procedure runs as two gates, in the library [`execution-state-prefl
 
 The intent, every value and every condition is a slot, in one of three states: KNOWN, confirmed from a declared source; NULL, checked and nothing there; UNKNOWN, a required check not yet done. A model does not know what it does not know, so it is never asked for UNKNOWN. It reports where it looked and what came back, and code counts what is still unconfirmed. Only when that count is zero is the check complete, and then the conditions decide. NULL is its own state so that "nothing there" is a normal answer, not a gap to invent around.
 
-With these slots, a rule written in plain language, as in a prompt, stops a run the way a harness does.\
+With these slots, **a rule written in plain language, as in a prompt, stops a run the way a harness does.**\
 Rules go in md files, and code checks them line by line right before a tool runs. What is not known is asked of the user or read from the system, and why each thing ran or stopped is recorded ([how this compares with a harness and a prompt](./model-reasons-agent-executes.en.md#written-like-a-prompt-enforced-like-a-harness)).
 
 ### Whitelist search pipeline
@@ -227,8 +213,6 @@ A search order, not a ranking by trustworthiness. Text the user did not write ca
 **Doing only what was asked holds for every tool. Checking it has a cost, so the gate stands in front of the executions a tool's provider declares irreversible, and you use only the parts your agent needs (spec 1.2).**
 
 There is no limit on checklist lines. Each one costs a model call the first time it is translated; after that, every check is a comparison in code, with no model call. While a delegation is open, every line goes with every tool result ([Writing checklists](./docs/writing-checklists.en.md)).
-
-**A verdict here is a fact, not a probability.**
 
 ---
 
@@ -277,7 +261,7 @@ Refunding a customer (`issue_refund`): what a support team lets its agent give. 
 [Notice] The user is told the order, the amount and the reason.
 ```
 
-A harness today can check calling hours and refund amounts in code. Whether what the agent is about to say is a question, a refused topic or a promise, or whether a customer's reason fits the policy, is left to the prompt. **Here each is a line, checked before the words go out or the money moves.** The limit: reading the words is the system's to connect, and until it is, these lines stop the run.
+A harness today can check calling hours and refund amounts in code. Whether what the agent is about to say is a question, a topic the other person already refused, or a promise, or whether a customer's reason fits the policy, is left to the prompt. **Here each is a line, checked before the words go out or the money moves.** Reading the words is the system's to connect; until it is connected, these lines stop the run.
 
 A card payment (`pay_by_card`): the three labels on one value.
 
