@@ -244,7 +244,14 @@ A `[Verify]` line compared in a measured form ("If the price is 300 USD or more,
 first") is read in the same round, with the value shown, so the user is not asked twice. On the same
 measurement as a fact shown, the same yes approves it, for the reading shown. On another measurement (the
 charge, with shipping), it is asked beside the value and answered on its own. Only when it cannot be read
-with the value shown is it asked later. Either way it is read again when it is judged.
+with the value shown is it asked later. Either way it is read again when it is judged. A value only
+your system gives (the amount the payment system reads) is read with the value shown too, for this.
+
+A `[Required]` line in a measured form, on the value shown or on a value read with it ("The amount is not
+over the payment limit"), is read the same way. If it does not hold, the value is not shown for approval,
+and the user and the model are told why, with the amounts. Nothing is decided by that reading: the user
+may give another value, the model may propose another. A line on a value still being asked (a limit not
+set yet) is compared once it is set.
 
 **Keys.** Keys and addresses come from environment variables only. Never write them into these
 files. The provider's package reads its own key: `ANTHROPIC_API_KEY` for `@langchain/anthropic`,
