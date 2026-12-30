@@ -237,8 +237,9 @@ value and the line for that bundle. If one fact cannot be read (an id the catalo
 value is not shown for approval, and the user and the model are told what could not be read. When the
 line is judged, and at each later execution of a delegation, the facts are read again: if one differs,
 the user is asked again, showing what is read now, and with no one to ask it does not run. A line naming
-a fact no measurement reads is put into no form: it goes back to you, and the record says which fact and
-what the system can read.
+a fact no measurement reads is put into no form: it goes back to you, and the record keeps the line beside
+the measurements your system reads, so you can see what is missing. A form that names a fact no
+measurement reads is refused the same way, with that name.
 
 A `[Verify]` line compared in a measured form ("If the price is 300 USD or more, the user approves it
 first") is read in the same round, with the value shown, so the user is not asked twice. On the same

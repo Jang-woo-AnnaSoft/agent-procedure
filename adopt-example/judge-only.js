@@ -196,7 +196,7 @@ const SHAPES = {
   completion: obj({ completion: nullable(STR) }),
   action_name: obj({ action_name: nullable(STR), segment_index: nullable(INT) }),
   tool_match: obj({ approved: BOOL, reason: STR }),
-  comparable_form: obj({ form: nullable(obj({ compare: COMPARE, constrains: { type: "array", items: STR } })), unread: nullable({ type: "array", items: STR }) }),
+  comparable_form: obj({ form: nullable(obj({ compare: COMPARE, constrains: { type: "array", items: STR } })) }),
   user_conditions: obj({ conditions: { type: "array", items: obj(
     { quote: STR, segment_index: nullable(INT), constrains: { type: "array", items: STR }, withdrawn_by: nullable(obj({ quote: STR, segment_index: INT })),
       kind: { type: "string", enum: ["condition", "notice", "prefer", "verify"] }, keep: nullable(obj({ quote: STR, segment_index: INT })) }) },
@@ -485,24 +485,17 @@ function createHooks({ model = "model", ask, runId = "run", unitKey = null, mete
         (zoneLine ? `${zoneLine}\n` : "") + "\n" +
         `Declared by: ${declared_by}${label ? `\nLabel: [${label}]` : ""}\nCondition: ${wording}\n\n` +
         `Kinds:\n${FORM_KINDS.map(k => `  ${k}`).join("\n")}\n\n` +
-        'Reply as {"form": {"compare": <one of the kinds>, "constrains": ["<field>", ...]}, "unread": null} or ' +
-        '{"form": null, "unread": null}; with "form": null because the line names a fact to show that is not in the list ' +
-        'of measurements, put those facts, in the line\'s words, in "unread"',
+        'Reply as {"form": {"compare": <one of the kinds>, "constrains": ["<field>", ...]}} or {"form": null}',
         "comparable_form");
       const f = out?.form && typeof out.form === "object" ? { ...out.form, compare: openForm(withoutNulls(out.form.compare)) } : out?.form;
-      // The model looked and no form fits: said so, not left as no answer. Why, when a fact the line shows is
-      //   not one this system reads: the record says which, and what it can read, so the line can be fixed.
-      const unread = Array.isArray(out?.unread) ? out.unread.filter(u => typeof u === "string" && u) : [];
-      if (out && typeof out === "object" && "form" in out && out.form === null) {
-        return unread.length ? { none: true, why: `the line names facts to show that no measurement here reads: ${unread.join(", ")} ` +
-          `(as the model read the line); measurements this system reads: ${measurements.length ? measurements.join(", ") : "(none)"}` } : null;
-      }
+      // The model looked and no form fits: said so, not left as no answer. The record keeps the line and what
+      //   this system can measure, side by side (the library writes it).
+      if (out && typeof out === "object" && "form" in out && out.form === null) return null;
       if (!f || typeof f !== "object" || !f.compare || typeof f.compare !== "object") return undefined;
       if (f.compare.source === "measured_data" && !measurements.includes(f.compare.measure)) return undefined;
       // A fact to show that this system cannot read: no form, with the names, rather than the line kept without it.
       const notRead = Array.isArray(f.compare.shown_with) ? f.compare.shown_with.filter(n => !measurements.includes(n)) : [];
-      if (notRead.length) return { none: true, why: `the form names facts to show that no measurement here reads: ${notRead.join(", ")}; ` +
-        `measurements this system reads: ${measurements.length ? measurements.join(", ") : "(none)"}` };
+      if (notRead.length) return { none: true, why: `the form names facts to show that no measurement here reads: ${notRead.join(", ")}` };
       const constrains = Array.isArray(f.constrains) ? f.constrains.filter(n => n in props) : [];
       return { compare: f.compare, constrains, by: model };
     },
