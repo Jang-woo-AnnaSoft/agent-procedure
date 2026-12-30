@@ -267,11 +267,13 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
       notice: "The user is told the merchant and the amount.",
     };
     const CATALOG = { P000001: { name: "Sony WH-1000XM6", price: 349 }, P000002: { name: "Anker Q30", price: 200 } };
-    const def = { name: "buy_with_card", description: "Buy a product from the catalog and pay by card.",
+    const defWith = (extra = {}) => ({ name: "buy_with_card", description: "Buy a product from the catalog and pay by card.",
       inputSchema: { type: "object", properties: { product_id: { type: "string", pattern: "^P\\d{6}$" }, amount: { type: "number" },
-        payment_limit: { type: "number" }, approval_from: { type: "number" } }, required: ["product_id", "amount", "payment_limit", "approval_from"] },
+        payment_limit: { type: "number" }, approval_from: { type: "number" }, ...extra },
+        required: ["product_id", "amount", "payment_limit", "approval_from", ...Object.keys(extra)] },
       checklist: [{ document: "buy_with_card.md", text: [`[Verify] ${SHOW}`, `[Verify] ${L.limit}`, `[Verify] ${L.from}`, `[Required] ${L.amount}`,
-        `[Required] ${L.within}`, `[Verify] ${L.approve}`, `[Notice] ${L.notice}`].join("\n") + "\n" }] };
+        `[Required] ${L.within}`, `[Verify] ${L.approve}`, `[Notice] ${L.notice}`].join("\n") + "\n" }] });
+    const def = defWith();
     const forms = {
       [SHOW]: { compare: { kind: "user_approval", shown_with: ["product_name", "product_price"] }, constrains: ["product_id"] },
       [L.limit]: { compare: { kind: "value_source", slot: "payment_limit", user_sets_first: true }, constrains: ["payment_limit"] },
@@ -280,10 +282,12 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
       [L.within]: { compare: { source: "measured_data", measure: "amount_within_limit", schema: { const: true } }, constrains: ["amount", "payment_limit"] },
       [L.approve]: { compare: { source: "measured_data", measure: "amount_below_approval", schema: { const: true } }, constrains: ["amount", "approval_from"] },
     };
-    const shop = ({ preSet = {}, calls, shipping = { v: 10 } }) => {
-      return flow({ def, text: "Yes, that one.", preSet,
-        before: [new HumanMessage("Buy me noise-cancelling headphones."), new AIMessage("How about the Sony WH-1000XM6?")],
-        ask: stand_in({ act: "Buy", fields: ["product_id", "amount", "payment_limit", "approval_from"], forms }),
+    const shop = ({ preSet = {}, calls, shipping = { v: 10 }, address = null }) => {
+      const d = address ? defWith({ address: { type: "string" } }) : def;
+      return flow({ def: d, text: "Yes, that one.", preSet,
+        before: [new HumanMessage("Buy me noise-cancelling headphones."),
+                 new AIMessage(address ? `How about the Sony WH-1000XM6, delivered to ${address}?` : "How about the Sony WH-1000XM6?")],
+        ask: stand_in({ act: "Buy", fields: ["product_id", "amount", "payment_limit", "approval_from", ...(address ? ["address"] : [])], forms }),
         measurements: ["product_name", "product_price", "amount", "amount_within_limit", "amount_below_approval"],
         measure: async (name, st) => {
           const v = st?.values ?? {};
@@ -297,7 +301,7 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
           if (name === "amount_below_approval") return typeof v.approval_from === "number" ? { valid: true, value: amount < v.approval_from } : { valid: false };
           return { valid: false };
         },
-        toolCalls: [...calls.map((id, i) => [{ name: def.name, args: { product_id: id }, id: `c${i + 1}` }]), []] });
+        toolCalls: [...calls.map((id, i) => [{ name: d.name, args: { product_id: id, ...(address ? { address } : {}) }, id: `c${i + 1}` }]), []] });
     };
     const kept = (limit, from) => ({ payment_limit: { value: String(limit), trust: "user" }, approval_from: { value: String(from), trust: "user" } });
     const rounds = async (f, answer = q => Object.fromEntries((q.questions ?? []).map(x => [x.target, true])), between = () => {}) => {
@@ -339,6 +343,20 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
       [["value:product_id"], true, true]);
     check("  nothing decided: the model proposes a 200 one, shown and bought",
       [rc.length, /Anker Q30/.test(rc[1]?.block?.[0] ?? ""), c.ran.map(a => [a.product_id, a.amount])], [2, true, [["P000002", 210]]]);
+
+    // The product and an address offered together, over the limit: only the product is refused for it.
+    const e = shop({ preSet: kept(300, 1000), calls: ["P000001", "P000002"], address: "12 Mapo-daero" });
+    // The user approves the address, gives no product, and the model proposes another one.
+    const re = await rounds(e, (q, i) => (i === 0 ? Object.fromEntries((q.questions ?? []).filter(x => x.target === "value:address").map(x => [x.target, true]))
+      : i === 1 ? { action: "decline" } : Object.fromEntries((q.questions ?? []).map(x => [x.target, true]))));
+    if (process.env.SHOW) console.log(JSON.stringify(re, null, 2));
+    check("  with an address offered too: the product refused, why told; the address shown for approval",
+      [re[0]?.block?.some(b => b.startsWith("product_id: not given yet") && /payment_limit = 300/.test(b)),
+       re[0]?.block?.some(b => /^address = "12 Mapo-daero" \(proposed by the assistant/.test(b)),
+       re[0]?.block?.some(b => /^address: not given yet/.test(b))], [true, true, false]);
+    check("    the address approved; the next product shown on its own and bought, with that address",
+      [re.length, re[2]?.targets, /Anker Q30/.test(re[2]?.block?.[0] ?? ""), e.ran.map(a => [a.product_id, a.address])],
+      [3, ["value:product_id"], true, [["P000002", "12 Mapo-daero"]]]);
 
     // No limit set: the product, the limits and whether to keep them, in one round; the limit answered is held to.
     const d = shop({ calls: ["P000001"] });
