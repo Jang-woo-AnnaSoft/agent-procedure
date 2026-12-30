@@ -13,6 +13,7 @@ Most of this is how good prompts and code are already written. Only one thing di
 - **In the adopt example, a user's `[Required]` is compared with the call's own values,** such as a total or a quantity. What only the system can tell, like a ranking, is written as `[Prefer]` there.
 - **`[Notice]` tells the user once, when the instruction is given, and takes no condition.** What the other person must hear is a `[Required]` line on what is said.
 - **A value to be judged needs its own field.** A price only inside a message's text cannot be compared; a state read for a matter the user names needs that matter as a required field. A tool that speaks or writes for the user carries what it is about to say as a field, so the system can read it.
+- **Call the person who uses the tool "the user".** When the one who gives a value is the person using the tool, write "the user" in the line, not a role name: "The time is the one the user states," not "the one the seller states." Written with the role name alone, some models put the line into no form, and the call it applies to does not run. Say who the user is once, in an unlabelled line at the top of the document ("The user here is the seller.").
 - **If both the user and the system could supply a value, say whose the line means.**
 - **A changed line is translated again,** and earlier approvals are not reused.
 - **Test it like the rest of the tool:** run the trial in [`tests/adopt`](../tests/adopt/) with real models ([`run-models.sh`](../tests/adopt/run-models.sh)) and read each record.

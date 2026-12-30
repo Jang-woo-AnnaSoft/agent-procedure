@@ -139,7 +139,7 @@ MCP 요청에는 부가 정보를 붙이는 자리(`_meta`)가 있어서, 입력
       },
       {
         "label": "Verify",
-        "line": "The time is the one the seller states."
+        "line": "The time is the one the user states."
       },
       {
         "label": "Notice",
