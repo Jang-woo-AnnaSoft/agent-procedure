@@ -13,6 +13,8 @@
  *   2. a value typed into the form when asked: 50 runs as the number 50; "50 USD" is asked again
  *   3. integer and true/false fields, and a field that also takes text
  *   4. kept and read back: the number 50 is written as "50" and read as the number 50
+ *   5. a kept value next to the user's words ([LOWER DIFFERS]): a kept "50" and the user's 50 are one value,
+ *      not a choice; the user says 60 and chooses the kept 50: it runs with the number 50
  *
  * The execution in a delegation (a value asked at trigger time) is in delegation-test.js.
  */
@@ -140,6 +142,33 @@ async function typed(text, limit = { type: "number" }) {
     const written = typeof line === "string" ? line.slice(line.indexOf(":") + 1).trim() : null;
     check("the number 50 is written as \"payment_limit: 50\", and read back as the number 50",
       [line, written === null ? null : (await kept(written))[1]], ["payment_limit: 50", 50]);
+  });
+
+  heading("5. a kept value next to the user's words");
+  const saying = async (n, extra = []) => {
+    const said = `Pay Cafe Mori. Limit ${n}.`;
+    const tool = toolOf({ type: "number" });
+    const h = { ...hooks(tool), extractFromInstruction: f => (f === "merchant" ? { value: "Cafe Mori", segment_index: 0, span: [4, 13] }
+      : { value: n, segment_index: 0, span: [said.indexOf(String(n)), said.indexOf(String(n)) + String(n).length] }) };
+    const p = createPreflight({ hooks: h, storage: memStorage() });
+    const input = { ...BASE, preSetData: { payment_limit: { value: "50", trust: "user" } } };
+    const first = await p.runPreflightAndRecord({ ...input, instruction: [{ trust: "user", text: said }] });
+    if (extra.length === 0) return { first };
+    const second = await p.runPreflightAndRecord({ ...input, instruction: [{ trust: "user", text: said }, ...extra] });
+    return { first, second };
+  };
+  await attempt("same value", async () => {
+    const { first } = await saying(50);
+    check("kept \"50\", the user says 50: one value, nothing asked", [first.execution_decision, limitOf(first).value ?? null, asked(first)],
+      ["execute", 50, []]);
+  });
+  await attempt("the kept one chosen", async () => {
+    const { first, second } = await saying(60, [{ trust: "user", field: "value:payment_limit", answer: 1 }]);
+    const q = (first.gate?.questions ?? [])[0] ?? {};
+    check("kept \"50\", the user says 60: which one, the kept one shown as the number 50",
+      [asked(first), (q.choices ?? []).map(c => [c.value, c.from])], [["value:payment_limit"], [[60, "instruction"], [50, "pre_set_data"]]]);
+    check("  the user chooses the kept one: runs with the number 50", [second.execution_decision, limitOf(second).value ?? null, asked(second)],
+      ["execute", 50, []]);
   });
 
   console.log(failures ? `\n${failures} FAILED` : "\nall passed");
