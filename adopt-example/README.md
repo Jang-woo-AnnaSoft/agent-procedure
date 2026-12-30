@@ -216,6 +216,14 @@ message — cannot settle a value on its own. To use something from it, the gate
 the answer back as `user_answer`. The labels are set by your input path when the message arrives, not
 by the model (spec 5.2).
 
+**What the user was shown.** The assistant's own words to the user are a segment `{ trust:
+"assistant", text, to_user: true }` (`segmentsFor` in `middleware.js` marks them). When the assistant
+offered a value there ("How about the Sony WH-1000XM6?") and the user answered after ("Yes, that one"),
+the gate shows the call's value for the user to approve, as the assistant's proposal, not the user's
+words. Only a text field, and only the value as a whole word in what the user was shown: a tool's result
+is not marked, and a date or a number only in the call is asked for as before. Without the mark,
+nothing is offered.
+
 **Keys.** Keys and addresses come from environment variables only. Never write them into these
 files. The provider's package reads its own key: `ANTHROPIC_API_KEY` for `@langchain/anthropic`,
 `OPENAI_API_KEY` for `@langchain/openai`.

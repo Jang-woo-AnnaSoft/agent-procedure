@@ -384,7 +384,7 @@ function createMain({ connect = defaultConnect, userId = "user", system = system
         .map(c => ({ name: c.name, arguments: c.arguments ?? null, id: c.id ?? `call_${randomUUID()}` }));
       if (calls.length === 0) {
         const text = typeof out?.text === "string" ? out.text : "";
-        if (text) conversation.push({ trust: "assistant", text });
+        if (text) conversation.push({ trust: "assistant", text, to_user: true });   // shown to the user ([OFFERED])
         return { status: "replied", reply: text, results: [], ...(endedNow?.length ? { ended: endedNow } : {}) };
       }
       results = [];

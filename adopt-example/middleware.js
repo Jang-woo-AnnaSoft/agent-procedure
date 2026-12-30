@@ -72,7 +72,10 @@ function segmentsFor(messages, calls, labelMessage) {
     if (HumanMessage.isInstance(m)) out.push(...labelMessage(m, i));
     else if (AIMessage.isInstance(m)) {
       const t = textOf(m);
-      if (t) out.push({ trust: "assistant", text: t });
+      // to_user: words the user was shown. A value the assistant offered there and the user answered after
+      //   may be shown back for the user to approve ([OFFERED]); a tool's result below is not marked: the
+      //   user never saw it.
+      if (t) out.push({ trust: "assistant", text: t, to_user: true });
       for (const tc of m.tool_calls ?? []) if (Array.isArray(calls[tc.id])) out.push(...calls[tc.id]);
     } else if (ToolMessage.isInstance(m)) {
       const own = m.tool_call_id in calls;
