@@ -753,6 +753,27 @@ function unfitMeasurement(schema, m) {
            why: `the schema takes ${types.join(" or ")}, and the measurement is ${got}` };
 }
 
+// [TEXT IN ITS TYPE] A value kept in the user's file, or typed into a form, is text. For a number, integer
+//   or true/false field it is read in that type, and only when the text is exactly one: a JSON number
+//   ("50", "-2.5", "1e3"), or true / false. Anything else ("50 USD", "about 50", "5O", "0x32") stays text,
+//   does not fit the field, and is asked for: the gate does not guess a number out of it, nor drop a unit.
+//   A field that also takes text keeps the text as it is.
+// BREAKS: leave it as text and a kept "payment_limit: 50" is never used, asked again on every run; read
+//   it with Number() and "0x32" is 50, " " is 0.
+const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+function valueInType(v, schema) {
+  if (typeof v !== "string") return v;
+  const types = Array.isArray(schema?.type) ? schema.type : typeof schema?.type === "string" ? [schema.type] : [];
+  if (types.includes("string")) return v;
+  const t = v.trim();
+  if ((types.includes("number") || types.includes("integer")) && JSON_NUMBER.test(t)) {
+    const n = Number(t);
+    if (Number.isFinite(n) && (types.includes("number") || Number.isInteger(n))) return n;
+  }
+  if (types.includes("boolean") && (t === "true" || t === "false")) return t === "true";
+  return v;
+}
+
 // [VALUE SOURCE] A condition on WHO may give a slot's value (3.3: "who may give a value is marked with a
 //   label").
 // BREAKS: check it after the lookup instead and an earlier source wins first — a contact the user typed is
@@ -1032,7 +1053,7 @@ async function lookupField(h, fieldName, ctx) {
   //   5.3), located at the field: read by the gate, not by the extractor.
   const typed = ctx.formValues?.[fieldName];
   const readInstruction = () => (typed
-    ? { value: typed.value, segment_index: typed.segment_index, span: [0, typed.value.length], field: typed.field }
+    ? { value: valueInType(typed.value, ctx.fieldSchemas?.[fieldName]), segment_index: typed.segment_index, span: [0, typed.value.length], field: typed.field }
     : safeHook(h.extractFromInstruction, [fieldName, ctx.wordsOnly ?? instruction], lookupFailed("instruction")));
   // What each consulted source returned, in order. Attached to every record this function returns.
   const trace = [];
@@ -1214,7 +1235,7 @@ async function lookupField(h, fieldName, ctx) {
         saw("pre_set_data", none);
       } else if (entry && typeof entry === "object" && "value" in entry && entry.trust === "user") {
         saw("pre_set_data", "found");
-        return fresh({ name: fieldName, value: entry.value, status: "known", source: "pre_set_data",
+        return fresh({ name: fieldName, value: valueInType(entry.value, ctx.fieldSchemas?.[fieldName]), status: "known", source: "pre_set_data",
                        pre_set: { approved_by: entry.approved_by ?? null, approved_at: entry.approved_at ?? null,
                                   approved_in: entry.approved_in ?? null, ...(entry.one_use === true ? { one_use: true } : {}) } });
       } else if (entry && typeof entry === "object" && "value" in entry && typeof entry.trust === "string" && entry.trust !== "") {
@@ -4127,9 +4148,7 @@ async function runExecution(h, { delegationKey, execution, toolCall, userReachab
     // A value the user gave in a form, for the question this execution asked (5.2: the form's field is the
     //   user's, and it is the location).
     const typedAnswer = given ? undefined : answerFor(`value:${name}`, null);
-    const t = props[name]?.type;
-    const valueAnswer = typeof typedAnswer === "string" && (t === "number" || t === "integer") && typedAnswer.trim() !== "" && Number.isFinite(Number(typedAnswer))
-      ? Number(typedAnswer) : typeof typedAnswer === "boolean" ? undefined : typedAnswer;
+    const valueAnswer = typeof typedAnswer === "boolean" ? undefined : valueInType(typedAnswer, props[name]);
     if (valueAnswer !== undefined && allowed.includes("user_answer")) {
       const rec = { name, value: valueAnswer, status: "known", source: "user_answer", origin_source: "user_answer",
         located_at: { form: `value:${name}`, delegation: delegationKey, execution }, allowed_sources: allowed, resolved_at: now,
