@@ -145,6 +145,18 @@ const run = (definition, rule = () => CHECKED, lib = { createPreflight }) =>
     check("  and hashes as it did before documents", plain.tool_definition?.hash, before.tool_definition?.hash);
   }
 
+  // The adopt example's pickup document says who the user is in a line with no label ("The user here is the
+  //   seller."): for people reading it, not a condition. Only its seven labelled lines are read.
+  {
+    const fs = require("fs");
+    const file = path.join(__dirname, "..", "..", "adopt-example", "checklist", "schedule_pickup.md");
+    const text = fs.readFileSync(file, "utf8");
+    const lines = checklistLines([{ document: "schedule_pickup.md", text }]);
+    check("pickup document: the line saying who the user is is in it", text.includes("\nThe user here is the seller.\n"), true);
+    check("  and is not read as a line: seven labelled lines, none of them it",
+      [lines.length, lines.some(l => /user here is/.test(l.description ?? l.text ?? ""))], [7, false]);
+  }
+
   console.log(failures === 0 ? "\nALL PASS" : `\n${failures} FAILED`);
   process.exit(failures === 0 ? 0 : 1);
 })();
