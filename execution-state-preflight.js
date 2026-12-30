@@ -1240,7 +1240,7 @@ async function lookupField(h, fieldName, ctx) {
                                   approved_in: entry.approved_in ?? null, ...(entry.one_use === true ? { one_use: true } : {}) } });
       } else if (entry && typeof entry === "object" && "value" in entry && typeof entry.trust === "string" && entry.trust !== "") {
         saw("pre_set_data", "candidate");
-        storedCandidate = { value: entry.value, stored_by: entry.trust };
+        storedCandidate = { value: valueInType(entry.value, ctx.fieldSchemas?.[fieldName]), stored_by: entry.trust };
       } else {
         saw("pre_set_data", "rejected");
       }
@@ -1372,6 +1372,7 @@ function weekdayOf(y, m, d) {
 // Where a value came from, in the user's terms: shown with a choice ([LOWER DIFFERS]), with a candidate
 //   that was not made from the user's words now, and with what is already settled ([SETTLED]).
 const FROM_TEXT = { instruction: "your words", user_answer: "your answer", pre_set_data: "your saved setting",
+                    assistant: "proposed by the assistant, not said by you",
                     stored: "remembered, not saved by you", prior_state: "the last time", measured_data: "from the system" };
 function renderValue(value, schema) {
   const fmt = schema && typeof schema === "object" ? schema.format : undefined;
@@ -1509,7 +1510,10 @@ async function unitHistory(h, actionKey, phase) {
 function lowerValue(fieldName, ctx, allowed) {
   const entry = ctx.preSetData?.[fieldName];
   if (allowed.has("pre_set_data") && entry && typeof entry === "object" && "value" in entry && typeof entry.trust === "string" && entry.trust !== "") {
-    return entry.trust === "user" ? { value: entry.value, from: "pre_set_data" } : { value: entry.value, from: "stored", stored_by: entry.trust };
+    // Read in the field's type, as the lookup reads it ([TEXT IN ITS TYPE]): a kept "50" and the user's 50
+    //   are one value, and the kept one chosen is the number 50.
+    const value = valueInType(entry.value, ctx.fieldSchemas?.[fieldName]);
+    return entry.trust === "user" ? { value, from: "pre_set_data" } : { value, from: "stored", stored_by: entry.trust };
   }
   return null;
 }
@@ -1526,6 +1530,24 @@ function sameCallValue(a, b, schema) {
     }
   }
   return false;
+}
+
+// [OFFERED] A value the assistant offered the user in conversation ("How about the Sony WH-1000XM6?") and
+//   the user answered after ("Yes, that one"): the call's value is shown for the user to approve, as the
+//   assistant's proposal, not the user's words (8.8). Only:
+//   - text the user was shown: an assistant segment marked to_user (a tool's result the user never saw is
+//     not one), with a user segment after it;
+//   - the call's value as a whole word there: "2" is not in "2pm", nor "45" in "145";
+//   - a text field. A number or true/false matches too easily, and says nothing of which field it was for.
+// BREAKS: show any value the call carries and a date the model made up comes as "use this?", and the user
+//   says yes without looking (2.2).
+function offeredToUser(value, schema, instruction) {
+  if (typeof value !== "string" || value.trim() === "" || schema?.type !== "string") return false;
+  const segs = Array.isArray(instruction) ? instruction : [];
+  const esc = value.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "u");
+  return segs.some((seg, i) => seg?.trust === "assistant" && seg.to_user === true && typeof seg.text === "string" &&
+    whole.test(seg.text) && segs.slice(i + 1).some(u => u?.trust === "user"));
 }
 
 // [REPLIES] The user's answers, read from their own words. The model asked in conversation; the user's
@@ -2851,6 +2873,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
           checks.push({ id: `${f.name}:candidate`, kind: "candidate", slot: f.name, status: "rejected", source: null,
                         note: `proposeValue failed: ${failure}` });
         } else if (p && typeof p === "object" && "value" in p) { proposal = p.value; from = "model"; }
+        else if (offeredToUser(toolCall?.arguments?.[f.name], schema, instruction)) { proposal = toolCall.arguments[f.name]; from = "assistant"; }
       }
       let candidate = null;
       if (from !== null) {
