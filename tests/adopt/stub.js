@@ -172,7 +172,7 @@ function makeAsk(instructionId, extractor = "faithful") {
     if (hook === "comparable_form" || user.includes('Reply as {"form"')) {
       const wording = (user.match(/^Condition: (.*)$/m) ?? [])[1] ?? "";
       const by = (user.match(/^Declared by: (\w+)/m) ?? [])[1];
-      return { form: asAnswered(by === "user" ? userFormFor(wording) : providerFormFor(wording)), unread: null };
+      return { form: asAnswered(by === "user" ? userFormFor(wording) : providerFormFor(wording)) };
     }
     if (hook === "user_conditions" || user.includes('Reply as {"conditions"')) {
       const segs = segmentsIn(user);
