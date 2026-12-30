@@ -265,6 +265,8 @@ In these lines the provider set the amounts. **Most of the time they are the use
 
 The two amounts are required fields of the tool, and the user's file holds them as pre-set values: `payment_limit: 50 USD`, `approval_from: 30 USD`. With none set, the user is asked for them, and nothing is paid before they answer. To keep them for next time, the user says so.
 
+**The card payment is here to teach the labels. For real payments, we recommend keeping the payment logic and card limits you already have.** This works beside them, not in their place: a limit enforced by the card holds even when a call does not go through the gate. What a card limit does not see is whether this payment was asked for.
+
 Lines like these will probably be the ones written most:
 
 ```text
