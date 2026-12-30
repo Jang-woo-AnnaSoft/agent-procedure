@@ -1967,7 +1967,11 @@ async function withConfirmedForm(h, item, { declared_by, tool, userId, mcpTool }
 //   now and kept.
 async function withTranslatedForm(h, item, { tool, wording, label, mcpTool }) {
   const key = formTranslationKey({ tool, label, wording });
-  const untranslated = why => ({ ...item, compare: null, form_untranslated: { key, why } });
+  // A line left with no form goes back to whoever wrote it. The record keeps, beside the line, what this
+  //   system can measure: set next to each other, the writer sees what the line names that is not there.
+  const readable = await measurableNames(h, mcpTool);
+  const untranslated = why => ({ ...item, compare: null, form_untranslated: { key,
+    why: `${why}; measurements this system reads: ${readable.length ? readable.join(", ") : "(none)"}`, measurable: readable } });
   const stored = await loadFormTranslation(h, key);
   if (stored?.unavailable) return untranslated("storage cannot list records, so a translation cannot be kept for this line");
   let rec = stored;
@@ -1977,8 +1981,8 @@ async function withTranslatedForm(h, item, { tool, wording, label, mcpTool }) {
       [{ declared_by: "provider", label, wording, mcpTool, constrains: item.constrains ?? [] }],
       e => { failure = e?.message ?? String(e); return undefined; });
     if (failure !== null) return untranslated(`the translation failed: ${failure}`);
-    // The model looked and no form fits, and says why (a fact to show that no measurement reads): kept in the
-    //   record, so whoever wrote the line can fix it. Nothing is kept: the next run translates it again.
+    // No form fits, with why when the adopter's hook knows it (a name the form gave that no measurement here
+    //   reads). Nothing is kept: the next run translates it again.
     if (proposed?.none === true) return untranslated(`no form fits${typeof proposed.why === "string" && proposed.why ? `: ${proposed.why}` : ""}`);
     if (!proposed || typeof proposed !== "object" || Array.isArray(proposed)) return untranslated("no form was proposed for this line");
     const form = { compare: proposed.compare, constrains: proposed.constrains ?? [] };
