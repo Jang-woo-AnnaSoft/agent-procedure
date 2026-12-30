@@ -142,9 +142,11 @@ const FORM_KINDS = [
   // A field that is also a measurement: given the list of measurements, a real model put "The location is
   //   the place the seller names" into user_approval in most runs, value_source in some, and once no form,
   //   while the same line for the item, which is not a measurement, was value_source every time.
-  '{"kind": "value_source", "slot": "<field>", "measured_within_user_range": null}  who may give a field\'s value. With [Required]: only the system ' +
+  '{"kind": "value_source", "slot": "<field>", "measured_within_user_range": null, "user_sets_first": null}  who may give a field\'s value. With [Required]: only the system ' +
     '(a measurement). With [Verify]: only the user; "measured_within_user_range": true when a measurement may ' +
-    'also give it, inside a range the user sets, and null otherwise. A line that says who gives a field\'s value is this kind, also ' +
+    'also give it, inside a range the user sets, and null otherwise. "user_sets_first": true when the line says the user ' +
+    'keeps a value set for this field ahead of time, and that if none is set yet the user sets one first; null otherwise, ' +
+    'also for a line that only says who gives or sets the value. A line that says who gives a field\'s value is this kind, also ' +
     'for a field that is also a measurement',
   '{"source": "measured_data", "measure": "<measurement>", "schema": <JSON Schema>}  a fact the system measures, ' +
     'and the JSON Schema it must satisfy. With [Verify]: the schema is what passes without the user\'s yes; outside it ' +
@@ -181,7 +183,7 @@ const nullable = s => ({ anyOf: [s, { type: "null" }] });
 const withoutNulls = o => (o && typeof o === "object" && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null)) : o);
 const SCHEMA_JSON = { type: "string", description: "the JSON Schema, written as JSON text" };
 const COMPARE = { anyOf: [
-  obj({ kind: STR, slot: STR, measured_within_user_range: nullable(BOOL) }),
+  obj({ kind: STR, slot: STR, measured_within_user_range: nullable(BOOL), user_sets_first: nullable(BOOL) }),
   obj({ kind: STR }),
   obj({ source: STR, measure: STR, schema_json: SCHEMA_JSON }),
   obj({ schema_json: SCHEMA_JSON }),
@@ -702,7 +704,7 @@ const QUESTION_SYSTEM =
   "one, and follow the tool's lines on how to ask. The lines say who gives a value and what it must meet: " +
   "ask for a value that meets them, and do not ask the user whether a line holds, which code checks. For an item that shows a value, ask the user to confirm " +
   "it or to say another; for one that offers choices, ask which one; ask for a value only where none is " +
-  "shown. For an item marked may_say_not_to_ask, which is the user's own condition, let them know in your " +
+  "shown. For an item with keep_for_next_time, ask whether to keep the value for next time or use it this time only. For an item marked may_say_not_to_ask, which is the user's own condition, let them know in your " +
   "own words, as fits the conversation, that they may also say it is not something to be asked about, and " +
   "it will be kept to where possible. Do not write any value yourself: the values to approve are shown " +
   "under your message, exactly as they will be used.";
@@ -725,6 +727,7 @@ function aboutQuestion(q) {
                                  ...(q.declared_by === "user" ? { may_say_not_to_ask: true } : {}) } : {}),
     ...(q.kind === "confirm_form" ? { said: q.wording, checked_like_this: q.text } : {}),
     ...(q.kind === "withdraw" ? { remove_condition: q.stated_as, because_you_said: q.withdrawn_by } : {}),
+    ...(q.kind === "keep" ? { field: q.slot, keep_for_next_time: "yes keeps the value given as the user's setting; no uses it this time only" } : {}),
   };
 }
 

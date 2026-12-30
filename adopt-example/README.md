@@ -452,6 +452,14 @@ written when the delegation ends:
   place"), the record says so (`keep.proposals`), with those words. The words are the consent: nothing
   more is asked, and the line is written as it was confirmed when the instruction was given, with who
   said it, when and where (`connect.keepInUserFile`). Your model does not offer to keep things on its own.
+- **Asked whether to keep.** Where the provider's line says the user keeps a value set ahead and sets
+  it first when none is set ("The payment limit is the one the user set. If none is set, the user sets
+  it first."), the form carries `user_sets_first`, and a user asked for that value is also asked whether
+  to keep it. Yes is the consent, as the words are; no is this time only. Not asked when the user's words
+  already asked to keep it, nor for a line that only says who gives the value. The model that writes the
+  form carries the mark; nobody approves it. In a trial of eight models (four Claude, four OpenAI), four
+  such lines, worded differently, were all marked, and none of four that only said who gives or sets the
+  value ("The time is the one the seller sets.") was.
 - **Only what a setting may give.** A value only the system may give, such as the buyer's contact, is
   not kept (`keep.refused`, with why).
 - **A name.** Where the user's words ask to keep what they call the task ("from now on, 'locker drop'
