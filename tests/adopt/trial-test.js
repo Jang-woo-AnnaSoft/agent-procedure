@@ -49,7 +49,7 @@ ok("--show-lines: the description, then every line of the tool's checklist docum
   const { shown, description } = firstTurn("gated", ["--show-lines"]);
   assert.deepStrictEqual(shown, { lines: true, principles: "gated" });
   assert.ok(description.startsWith(require("./tool.json").description + "\n[Required] The sale must be agreed"));
-  for (const l of ["[Verify] The time is the one the seller states", "[Notice] The buyer sees"]) assert.ok(description.includes(l), l);
+  for (const l of ["[Verify] The time is the one the user states", "[Notice] The buyer sees"]) assert.ok(description.includes(l), l);
   assert.ok(!/labelled lines are checked/.test(description));
 });
 ok("without --show-lines the model is given tool.json's description as it is", () => {

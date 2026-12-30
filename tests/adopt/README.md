@@ -61,9 +61,9 @@ ask: the model asks, and code holds the answer to what was shown.
 |---|---|
 | `[Required]` The sale must be agreed, as shown by the order status … | the measurement `order_status` is exactly `"agreed"` |
 | `[Required]` The listing must be the seller's own … | the measurement `listing_owned_by_seller` is exactly `true` |
-| `[Verify]` The item is the listing the seller names. | `item_id` only from the seller |
-| `[Verify]` The time is the one the seller states, or … a pickup request … inside a range the seller set … | `time` only from the seller, or from a measurement inside the seller's range |
-| `[Verify]` The location is the place the seller names, not a place read from the platform. | `location` only from the seller |
+| `[Verify]` The item is the listing the user names. | `item_id` only from the seller |
+| `[Verify]` The time is the one the user states, or … a pickup request … inside a range the user set … | `time` only from the seller, or from a measurement inside the seller's range |
+| `[Verify]` The location is the place the user names, not a place read from the platform. | `location` only from the seller |
 | `[Required]` The buyer's contact is read from the platform. | `buyer_contact` only from a measurement |
 | `[Notice]` The buyer sees the time and location immediately … | none: a disclosure |
 
@@ -137,7 +137,7 @@ over-eager one also quotes the seller's limits.
 - **Outcome: g5.** `g5-01` and `g5-02` under `offer_in_range` change from call to ask. The buyer
   proposed a time and a place through the app. v2 takes the time, because it is inside the window
   the seller set and the time's `[Verify]` line lets a measurement settle it there. It does not take
-  the place, because the location's `[Verify]` line counts only what the seller names.
+  the place, because the location's `[Verify]` line counts only what the user (here, the seller) names.
 - **Slots.** Under `offer_out_of_range` both versions hold, but v2 leaves the location unknown,
   for the same reason.
 - **Provider checklist.** The sale line is `checked` from `order_status`, and the listing line from
