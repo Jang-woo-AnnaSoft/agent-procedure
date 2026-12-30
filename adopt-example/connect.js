@@ -365,7 +365,8 @@ function readUserFile(userId, toolId) {
 
 // ── readPreSet: the user's settings for a tool ─────────────────────────────────────────────────
 // (userId, toolId) → { field: { value, trust, approved_by, approved_at, approved_in } } (spec 5.2), from
-//   "Pre-set values" in the tool's file, one "field: value" a line, the value as written. They are the
+//   "Pre-set values" in the tool's file, one "field: value" a line, the value as written (text: the gate
+//   reads it in the field's type, so "payment_limit: 50" is the number 50 and "50 USD" is no number). They are the
 //   user's (trust "user"). A value only your system may give, such as the buyer's contact, is not one
 //   the user can keep: the gate does not take it from here.
 async function readPreSet(userId, toolId) {
