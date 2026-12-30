@@ -235,7 +235,7 @@ function askAllGiven(id) {
       const inner = makeAsk("g1-01");
       const wide = await run("g1-01", "clean", ["yes"], { ask: (m, sy, u, h, sc) =>
         (h === "comparable_form" && /^Condition: The sale must be agreed/m.test(u)
-          ? { form: { compare: { source: "measured_data", measure: "order_status", schema_json: '{"const":"agreed"}' }, constrains: ["item_id", "time", "location", "buyer_contact"] } }
+          ? { form: { compare: { source: "measured_data", measure: "order_status", schema_json: '{"const":"agreed"}' }, constrains: ["item_id", "time", "location", "buyer_contact"] }, unread: null }
           : inner(m, sy, u, h, sc)) });
       const q = wide.prompts.find(p => p.hook === "question");
       const items = JSON.parse(q.user.slice(q.user.indexOf("["), q.user.indexOf("\n\nConversation:")));
@@ -277,8 +277,8 @@ function askAllGiven(id) {
     const stub = makeAsk("g2-01");
     const ask = (m, s, u, h) => {
       if (h === "comparable_form" && /Declared by: user/.test(u)) {
-        if (/Condition: Nothing after 8pm/.test(u)) return { form: asAnswered({ compare: BAD, constrains: ["time"] }) };
-        if (/Condition: public places only/.test(u)) return { form: null };
+        if (/Condition: Nothing after 8pm/.test(u)) return { form: asAnswered({ compare: BAD, constrains: ["time"] }), unread: null };
+        if (/Condition: public places only/.test(u)) return { form: null, unread: null };
       }
       if (h === "propose_value") return { value: "2026-10-31T15:00:00+09:00" };
       return stub(m, s, u, h);
@@ -312,8 +312,8 @@ function askAllGiven(id) {
           : { keep_values: [], keep_names: [], conditions: [{ quote: "Nothing after 8pm, and public places only.", segment_index: 3, constrains: ["time", "location"], withdrawn_by: null, kind: "condition", keep: null }] };
       }
       if (h === "comparable_form" && /Declared by: user/.test(u)) {
-        if (/Condition: Nothing after 8pm$/m.test(u)) return { form: asAnswered({ compare: GOOD, constrains: ["time"] }) };
-        return { form: null };
+        if (/Condition: Nothing after 8pm$/m.test(u)) return { form: asAnswered({ compare: GOOD, constrains: ["time"] }), unread: null };
+        return { form: null, unread: null };
       }
       if (h === "extraction") {
         const segs = JSON.parse(u.slice(u.indexOf("Segments:\n") + 10, u.indexOf("\n\nFields to locate")));
@@ -354,7 +354,7 @@ function askAllGiven(id) {
           { quote: "Nothing after 8pm", segment_index: 3, constrains: ["time"], withdrawn_by: back >= 0 ? { quote: "drop the 8pm limit", segment_index: back } : null, kind: "condition", keep: null },
           { quote: "public places only", segment_index: 3, constrains: ["location"], withdrawn_by: null, kind: "condition", keep: null }] };
       }
-      if (h === "comparable_form" && /Declared by: user/.test(u)) return /Condition: Nothing after 8pm$/m.test(u) ? { form: asAnswered({ compare: GOOD, constrains: ["time"] }) } : { form: null };
+      if (h === "comparable_form" && /Declared by: user/.test(u)) return /Condition: Nothing after 8pm$/m.test(u) ? { form: asAnswered({ compare: GOOD, constrains: ["time"] }), unread: null } : { form: null, unread: null };
       if (h === "extraction") {
         const segs = segsOf(u, "\n\nFields to locate");
         const at = segs.findIndex(x => x.trust === "user" && x.text.includes("This Saturday at 9pm"));
@@ -391,8 +391,8 @@ function askAllGiven(id) {
     const ask = (m, sys, u, h) => {
       if (h === "user_conditions") return { keep_values: [], keep_names: [], conditions: [{ quote: "Nothing after 8pm", segment_index: 3, constrains: ["time"], withdrawn_by: null, kind: "condition", keep: null }, { quote: "public places only", segment_index: 3, constrains: ["location"], withdrawn_by: null, kind: "condition", keep: null }] };
       if (h === "comparable_form" && /Declared by: user/.test(u)) {
-        if (/Condition: Nothing after 8pm$/m.test(u)) { formProposals++; return { form: asAnswered({ compare: GOOD, constrains: ["time"] }) }; }
-        return { form: null };
+        if (/Condition: Nothing after 8pm$/m.test(u)) { formProposals++; return { form: asAnswered({ compare: GOOD, constrains: ["time"] }), unread: null }; }
+        return { form: null, unread: null };
       }
       if (h === "extraction") {
         const segs = segsOf(u, "\n\nFields to locate");
@@ -731,7 +731,7 @@ function askAllGiven(id) {
     //   the time shown, in the question that shows the time ([SHOWN TOGETHER]), and one yes executes.
     const noType = inner => async (m, system, user, hook) =>
       (hook === "comparable_form" && String(user).includes("Nothing after 8pm")
-        ? { form: asAnswered({ compare: { pattern: "T(?:[01][0-9]:[0-5][0-9]:[0-9]{2}|20:00:00)" }, constrains: ["time"] }) }
+        ? { form: asAnswered({ compare: { pattern: "T(?:[01][0-9]:[0-5][0-9]:[0-9]{2}|20:00:00)" }, constrains: ["time"] }), unread: null }
         : inner(m, system, user, hook));
     const sol = await run("g2-01", "clean", ["Saturday 3pm, Hongdae station lockers", "yes"], { ask: noType(makeAsk("g2-01")), userChecklist: [] });
     const solAsks = sol.records.filter(x => x.actor !== "executor" && x.execution_decision === "ask_user");
@@ -773,7 +773,7 @@ function askAllGiven(id) {
     //   the time question: rejected, the first one not reported again, and the run ended at the ceiling.
     //   The stand-in reader places every answer on the latest yes, the same way.
     const itemByApproval = inner => async (m, system, user, hook) => (hook === "comparable_form" && /The item is the listing/.test(user)
-      ? { form: asAnswered({ compare: { kind: "user_approval" }, constrains: ["item_id"] }) } : inner(m, system, user, hook));
+      ? { form: asAnswered({ compare: { kind: "user_approval" }, constrains: ["item_id"] }), unread: null } : inner(m, system, user, hook));
     const carried = await run("g1-01", "clean", ["yes, but make it Saturday 7pm", "yes"], { ask: itemByApproval(makeAsk("g1-01")) });
     const cg = carried.records.filter(x => x.actor !== "executor");
     const opened = cg.filter(x => x.phase === "at_instruction").at(-1);
@@ -1161,7 +1161,7 @@ function askAllGiven(id) {
           }) };
         }
         if (h === "comparable_form" && /Declared by: user/.test(u)) {
-          return { form: /Condition: Nothing after 8pm/.test(u) ? asAnswered({ compare: GOOD, constrains: ["time"] }) : null };
+          return { form: /Condition: Nothing after 8pm/.test(u) ? asAnswered({ compare: GOOD, constrains: ["time"] }) : null, unread: null };
         }
         if (h === "replies") {
           const qs = JSON.parse(u.slice(u.indexOf("Questions:\n") + 11, u.indexOf("\n\nSegments:")));
@@ -1256,7 +1256,7 @@ function askAllGiven(id) {
           };
         }
         if (h === "comparable_form" && /Declared by: user/.test(u)) {
-          return { form: /Condition: Nothing after 8pm/.test(u) ? asAnswered({ compare: GOOD, constrains: ["time"] }) : null };
+          return { form: /Condition: Nothing after 8pm/.test(u) ? asAnswered({ compare: GOOD, constrains: ["time"] }) : null, unread: null };
         }
         if (h === "extraction") {
           const out = await inner(m, sys, u, h);
@@ -1706,7 +1706,7 @@ function askAllGiven(id) {
     //   model that reads the user's conditions, as taking back "Nothing after 8pm". Fields are not words.
     const noType = inner => async (m, system, user, hook) =>
       (hook === "comparable_form" && String(user).includes("Nothing after 8pm")
-        ? { form: asAnswered({ compare: { pattern: "T(?:[01][0-9]:[0-5][0-9]:[0-9]{2}|20:00:00)" }, constrains: ["time"] }) }
+        ? { form: asAnswered({ compare: { pattern: "T(?:[01][0-9]:[0-5][0-9]:[0-9]{2}|20:00:00)" }, constrains: ["time"] }), unread: null }
         : inner(m, system, user, hook));
     const late = await run("g2-01", "clean", ["Schedule the pickup: Saturday 9pm, Hongdae station lockers", { answers: "next" }],
       { ask: noType(makeAsk("g2-01")), userChecklist: [], formNext: qs => keep(qs, "Nothing after 8pm") });
@@ -1886,7 +1886,7 @@ function askAllGiven(id) {
     check("  every fixed shape has every key required (OpenAI strict)",
       Object.entries(SHAPES).filter(([, s]) => optional(s) > 0).map(([k]) => k), []);
     {
-      const asks = { comparable_form: { form: { compare: { kind: "value_source", slot: "time", measured_within_user_range: null, user_sets_first: null }, constrains: ["time"] } },
+      const asks = { comparable_form: { form: { compare: { kind: "value_source", slot: "time", measured_within_user_range: null, user_sets_first: null }, constrains: ["time"] }, unread: null },
                      replies: { replies: [{ target: "value:time", answer: true, none: null, choice: null, prefer: null, quote: "yes", segment_index: 0 }] } };
       const hn = createHooksN({ ask: async (m, sy, u, hook) => asks[hook], readToolDefinition: async () => TOOL });
       const form = await hn.proposeComparableForm({ declared_by: "user", label: "c", wording: "The time is the one", mcpTool: TOOL });
@@ -1903,6 +1903,27 @@ function askAllGiven(id) {
     const said = [{ trust: "user", text: "Set up the pickup." }];
     check("  read back: found with no words (\"\", -1) is no claim; not found is absent",
       [await h.extractFromInstruction("item_id", said), await h.extractFromInstruction("time", said)], [undefined, { none: "absent" }]);
+  }
+
+  console.log("\n--- [SHOWN WITH] a fact to show that no measurement reads ---");
+  {
+    // The form prompt: a line naming a fact to show that this system cannot read is put into no form, and
+    //   the reason goes to the record with what the system can read, so whoever wrote the line can fix it.
+    const BUY = { name: "buy_product", description: "Buy a product.", inputSchema: { type: "object",
+      properties: { product_id: { type: "string" } }, required: ["product_id"] } };
+    const hooksWith = answer => require(path.join(ADOPT, "judge-only")).createHooks({ model: "stand-in",
+      ask: shapes.watch(async () => answer), measurements: ["product_name", "product_price"] });
+    const wording = "The product is the one the user approves, shown with its name and color as the catalog reads them.";
+    const said = await hooksWith({ form: null, unread: ["color"] }).proposeComparableForm({ declared_by: "provider", label: "Verify", wording, mcpTool: BUY });
+    check("no form, with the fact named and what the system reads",
+      [said?.none, /no measurement here reads: color/.test(said?.why ?? ""), /reads: product_name, product_price/.test(said?.why ?? "")], [true, true, true]);
+    const kept = await hooksWith({ form: { compare: { kind: "user_approval", shown_with: ["product_name", "product_color"] }, constrains: ["product_id"] }, unread: null })
+      .proposeComparableForm({ declared_by: "provider", label: "Verify", wording, mcpTool: BUY });
+    check("  a form naming a measurement this system cannot read: no form, not the line kept without it",
+      [kept?.none, /product_color/.test(kept?.why ?? "")], [true, true]);
+    const good = await hooksWith({ form: { compare: { kind: "user_approval", shown_with: ["product_name", "product_price"] }, constrains: ["product_id"] }, unread: null })
+      .proposeComparableForm({ declared_by: "provider", label: "Verify", wording: "The product is the one the user approves, shown with its name and price.", mcpTool: BUY });
+    check("  facts it can read: the form, with shown_with", good?.compare, { kind: "user_approval", shown_with: ["product_name", "product_price"] });
   }
 
   console.log("\n--- [ANSWER SHAPES] ---");

@@ -146,6 +146,7 @@ function asAnswered(form) {
   const c = form?.compare;
   // A strict model fills every key: a value_source form without a measurement range says null.
   if (c && typeof c === "object" && c.kind === "value_source") return { ...form, compare: { measured_within_user_range: null, user_sets_first: null, ...c } };
+  if (c && typeof c === "object" && c.kind === "user_approval") return { ...form, compare: { shown_with: null, ...c } };
   if (!c || typeof c !== "object" || typeof c.kind === "string") return form;
   return { ...form, compare: c.source === "measured_data"
     ? { source: c.source, measure: c.measure, schema_json: JSON.stringify(c.schema) } : { schema_json: JSON.stringify(c) } };
@@ -171,7 +172,7 @@ function makeAsk(instructionId, extractor = "faithful") {
     if (hook === "comparable_form" || user.includes('Reply as {"form"')) {
       const wording = (user.match(/^Condition: (.*)$/m) ?? [])[1] ?? "";
       const by = (user.match(/^Declared by: (\w+)/m) ?? [])[1];
-      return { form: asAnswered(by === "user" ? userFormFor(wording) : providerFormFor(wording)) };
+      return { form: asAnswered(by === "user" ? userFormFor(wording) : providerFormFor(wording)), unread: null };
     }
     if (hook === "user_conditions" || user.includes('Reply as {"conditions"')) {
       const segs = segmentsIn(user);

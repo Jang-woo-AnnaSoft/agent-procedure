@@ -12,12 +12,16 @@
  *   2. a provider's [Verify] in a measured form: inside it runs, outside it the user is asked, and a yes runs
  *   3. a user's [Verify] with a form ("ask me if over 30 USD"): the form confirmed once, then inside it runs
  *      and outside it is asked
+ *   4. an id shown with what the system reads ([SHOWN WITH]): the assistant offered product A and called with
+ *      B's id; the user is shown B's name and price as the catalog reads them, and approves what will run
+ *   5. one round ([ONE ROUND]): a price line on the same measurement is approved by the same yes; a charge
+ *      line on another measurement is asked side by side, in the same round
  */
 
 const path = require("path");
 const ADOPT = path.join(__dirname, "..", "..", "adopt-example");
 if (process.env.USERS_DIR === undefined) process.env.USERS_DIR = require("fs").mkdtempSync(path.join(require("os").tmpdir(), "users-"));
-const { createAgent, tool, HumanMessage, FakeToolCallingModel } = require(path.join(ADOPT, "node_modules", "langchain"));
+const { createAgent, tool, HumanMessage, AIMessage, FakeToolCallingModel } = require(path.join(ADOPT, "node_modules", "langchain"));
 const { MemorySaver, InMemoryStore, Command } = require(path.join(ADOPT, "node_modules", "@langchain/langgraph"));
 const { preflightMiddleware } = require(path.join(ADOPT, "middleware"));
 const { recordStore } = require(path.join(ADOPT, "records"));
@@ -64,7 +68,7 @@ function stand_in({ act, completion = "once", fields = [], values = {}, forms = 
 }
 
 let thread = 0;
-function flow({ def, text, ask, measure, measurements = [], toolCalls, userChecklist = [] }) {
+function flow({ def, text, ask, measure, measurements = [], toolCalls, userChecklist = [], before = [] }) {
   const ran = [];
   const connect = {
     ask, readToolDefinition: async n => (n === def.name ? def : undefined), measure,
@@ -73,10 +77,10 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
   };
   const t = tool(async args => { ran.push(args); return "done"; }, { name: def.name, description: def.description, schema: def.inputSchema });
   const agent = createAgent({ model: new FakeToolCallingModel({ toolCalls }), tools: [t], checkpointer: new MemorySaver(),
-    middleware: [preflightMiddleware({ connect, labelMessage: (msg, i) => [{ trust: "user", text: i === 0 ? text : String(msg.content) }], userChecklist })] });
+    middleware: [preflightMiddleware({ connect, labelMessage: (msg, i) => [{ trust: "user", text: i === before.length ? text : String(msg.content) }], userChecklist })] });
   const config = { configurable: { thread_id: `r${++thread}` } };
   const waiting = async () => (await agent.graph.getState(config)).tasks.flatMap(x => x.interrupts ?? []).map(x => x.value);
-  return { ran, waiting, start: () => agent.invoke({ messages: [new HumanMessage(text)] }, config),
+  return { ran, waiting, start: () => agent.invoke({ messages: [...before, new HumanMessage(text)] }, config),
            resume: value => agent.invoke(new Command({ resume: value }), config) };
 }
 
@@ -159,6 +163,85 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
     const approve = asked40.find(x => x.kind === "approve");
     check("40: outside the form: asked to approve, for the price shown; yes: paid",
       [approve ? approve.block.includes(`${WORDS} — for price = 40`) : false, forty.ran.length], [true, 1]);
+  }
+
+  console.log("\n--- 4. an id shown with what the system reads ---");
+  {
+    const LINE = "The product is the one the user approves, shown with its name and price as the catalog reads them.";
+    const CATALOG = { P000001: { name: "Sony WH-1000XM6", price: 349 }, P000002: { name: "Bose QC Ultra", price: 299 } };
+    const def = { name: "buy_product", description: "Buy a product from the catalog.",
+      inputSchema: { type: "object", properties: { product_id: { type: "string", pattern: "^P\\d{6}$" } }, required: ["product_id"] },
+      checklist: [{ document: "buy_product.md", text: `The user here is the shopper.\n\n[Verify] ${LINE}\n` }] };
+    const f = flow({ def, text: "Yes, that one.",
+      before: [new HumanMessage("Buy me noise-cancelling headphones."), new AIMessage("How about the Sony WH-1000XM6? It is 349 USD.")],
+      ask: stand_in({ act: "Buy", fields: ["product_id"],
+        forms: { [LINE]: { compare: { kind: "user_approval", shown_with: ["product_name", "product_price"] }, constrains: ["product_id"] } } }),
+      measurements: ["product_name", "product_price"],
+      measure: async (name, s) => {
+        const p = CATALOG[s?.values?.product_id];
+        if (!p) return { valid: false };
+        return name === "product_name" ? { valid: true, value: p.name } : name === "product_price" ? { valid: true, value: p.price } : { valid: false };
+      },
+      // The assistant said the Sony, and calls with the Bose's id.
+      toolCalls: [[{ name: def.name, args: { product_id: "P000002" }, id: "c1" }], []] });
+    await f.start();
+    const [q] = await f.waiting();
+    if (process.env.SHOW) console.log(JSON.stringify(q, null, 2));
+    check("not bought yet; one question: the id the call carries, with the name and price the catalog reads for it",
+      [f.ran.length, (q?.questions ?? []).map(x => x.target), q?.block],
+      [0, ["value:product_id"], ['product_id = "P000002" — product_name = "Bose QC Ultra", product_price = 299 (proposed by the assistant, not said by you)']]);
+    await f.resume({ "value:product_id": true });
+    check("  yes: bought, what the user saw", f.ran, [{ product_id: "P000002" }]);
+  }
+
+  console.log("\n--- 5. one round ---");
+  {
+    const SHOW = "The product is the one the user approves, shown with its name and price as the catalog reads them.";
+    const PRICE = "If the price is 300 USD or more, as the catalog reads it, the user approves it first.";
+    const CHARGE = "If the charge is 300 USD or more, as the payment system reads it, the user approves it first.";
+    const CATALOG = { P000001: { name: "Sony WH-1000XM6", price: 349 } };
+    const shop = lines => {
+      const def = { name: "buy_product", description: "Buy a product from the catalog.",
+        inputSchema: { type: "object", properties: { product_id: { type: "string", pattern: "^P\\d{6}$" } }, required: ["product_id"] },
+        checklist: [{ document: "buy_product.md", text: lines.map(l => `[Verify] ${l}`).join("\n") + "\n" }] };
+      const forms = { [SHOW]: { compare: { kind: "user_approval", shown_with: ["product_name", "product_price"] }, constrains: ["product_id"] },
+        [PRICE]: { compare: { source: "measured_data", measure: "product_price", schema: { type: "number", exclusiveMaximum: 300 } }, constrains: [] },
+        [CHARGE]: { compare: { source: "measured_data", measure: "charge_amount", schema: { type: "number", exclusiveMaximum: 300 } }, constrains: [] } };
+      return flow({ def, text: "Yes, that one.",
+        before: [new HumanMessage("Buy me noise-cancelling headphones."), new AIMessage("How about the Sony WH-1000XM6?")],
+        ask: stand_in({ act: "Buy", fields: ["product_id"], forms }),
+        measurements: ["product_name", "product_price", "charge_amount"],
+        measure: async (name, st) => {
+          const p = CATALOG[st?.values?.product_id];
+          if (!p) return { valid: false };
+          return name === "product_name" ? { valid: true, value: p.name } : name === "product_price" ? { valid: true, value: p.price }
+            : name === "charge_amount" ? { valid: true, value: p.price + 10 } : { valid: false };
+        },
+        toolCalls: [[{ name: def.name, args: { product_id: "P000001" }, id: "c1" }], []] });
+    };
+    const answerAll = async f => {
+      const rounds = [];
+      await f.start();
+      for (let i = 0; i < 5; i++) {
+        const [q] = await f.waiting();
+        if (!q) break;
+        rounds.push({ targets: (q.questions ?? []).map(x => x.target), block: q.block });
+        await f.resume(Object.fromEntries((q.questions ?? []).map(x => [x.target, true])));
+      }
+      return rounds;
+    };
+    const same = shop([SHOW, PRICE]);
+    const r1 = await answerAll(same);
+    if (process.env.SHOW) console.log(JSON.stringify(r1, null, 2));
+    check("the price line on the same measurement: one question, one yes; bought",
+      [r1.length, r1[0]?.targets, /also: If the price is 300 USD or more/.test(r1[0]?.block?.[0] ?? ""), same.ran.length],
+      [1, ["value:product_id"], true, 1]);
+    const other = shop([SHOW, CHARGE]);
+    const r2 = await answerAll(other);
+    if (process.env.SHOW) console.log(JSON.stringify(r2, null, 2));
+    check("  the charge line on another measurement: asked side by side, in the same round; bought",
+      [r2.length, (r2[0]?.targets ?? []).map(t => t.split(":")[0]), r2[0]?.block?.[1], other.ran.length],
+      [1, ["value", "approve"], `${CHARGE} — for charge_amount = 359`, 1]);
   }
 
   console.log(`\n${failed === 0 ? "all passed" : `${failed} FAILED`}`);
