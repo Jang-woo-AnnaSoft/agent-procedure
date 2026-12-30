@@ -304,7 +304,7 @@
 **"정해 두지 않았으면 사용자가 먼저 정한다"(①)를 묻는다** (명세 5.2, 6.2)
 - 제공자의 줄을 양식으로 옮기는 모델이 `value_source`에 `user_sets_first: true`를 붙인다. 양식은 제공자가 확인하지 않는다(모델이 옮긴 것을 그대로 쓴다). 그런 칸의 값이 없어 물을 때, 이번만인지 계속인지(`keep:<칸>`)를 함께 묻는다. 예면 지금의 저장 제안과 같은 길로 위임이 끝날 때 쓰고, 답의 위치가 근거로 남는다. 아니오면 이번만이다. 사용자가 이미 "앞으로"라고 했으면(④) 묻지 않는다. ②는 값만 묻는다. 1회용을 파일에 쓰는 길은 만들지 않았다(③과 ①의 "이번만"은 기록으로 끝난다).
 - 실제 모델 확인(trial-sets-first.js, 레포 밖, 프롬프트 초안으로): 8개 모델 × ① 넷·② 넷. ②를 ①로 옮긴 경우 0, ①을 놓친 경우 0. ①에는 같은 뜻을 다르게 적은 문장("If the user has not set one, ask for it before anything else." 등), ②에는 헷갈리는 문장("The time is the one the seller sets.", "… sets for each pickup")을 넣었다.
-- 판매자(seller) 줄 셋에서 양식이 없는(none) 경우가 많았다(Claude 6, OpenAI 12). 원래 judge-only.js로 같은 시험을 돌려도 비슷했다(Claude 6, OpenAI 11과 user_approval 1). 새 문장 때문이 아니다. 이 시험에는 사용자가 판매자라는 정보가 없어서다. 원래 파일에서는 ① 줄에서도 양식이 흔들렸는데(Terra 없음, Luna user_approval), 초안에서는 8개 모두 value_source였다.
+- 판매자(seller) 줄 셋에서 양식이 없는(none) 경우가 많았다(Claude 6, OpenAI 12). 원래 judge-only.js로 같은 시험을 돌려도 비슷했다(Claude 6, OpenAI none 10과 user_approval 1). 새 문장 때문은 아니다. 까닭은 모른다. proposeComparableForm은 계정 정보를 받지 않고, 12-15 시험에서도 받지 않았는데 그때는 판매자 줄을 대부분 옮겼다. 양식이 없는 [Verify] 줄은 승인을 받는 것이 아니라 definition_repair로 가서 실행되지 않는다. 원래 파일에서는 ① 줄에서도 양식이 흔들렸는데(Terra 없음, Luna user_approval), 초안에서는 8개 모두 value_source였다.
 - 시험: tests/library/sets-first-test.js(값과 계속 여부를 함께 묻는다 / 50과 예면 저장 제안 / 아니오면 저장 없음 / ②는 값만 / ④면 다시 묻지 않음 / 이미 있으면 묻지 않음). 고치기 전 코드에서 2개 실패(나머지는 고치기 전에도 같던 것을 지킨다). 시험 대역의 양식 답에 user_sets_first: null을 넣었다.
-- 값만 답하고 계속 여부에 답하지 않으면, 값이 정해져 다시 묻지 않으니 이번만으로 실행된다.
+- 계속 여부에 답이 없으면(값만 답하면) 이번만으로 실행하고 저장하지 않는다. 다시 묻지 않는다(사용자가 정함). 시험은 sets-first-test 7절.
 
