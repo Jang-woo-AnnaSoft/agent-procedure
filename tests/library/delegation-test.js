@@ -552,6 +552,20 @@ const field = (r, n) => (r?.fields ?? []).find(f => f.name === n) ?? {};
     check("  the value from the user's form: user_answer, located at the form, and compared like any other",
       [given.execution_decision, field(given, "price").source, field(given, "price").located_at?.form], ["execute", "user_answer", "value:price"]);
   });
+  await attempt("a value typed at trigger time, as text", async () => {
+    // [TEXT IN ITS TYPE] The form's field is text: "120" is the number 120; "0x78" is not read as 120.
+    const noPrice = { listing_id: "LST-2291", message: "Let me check." };
+    const typed = async text => {
+      const clock = testClock();
+      const { exec } = await opened({ clock });
+      await exec("buyer-17", noPrice, { userReachable: true });
+      clock.advance(1);
+      const r = await exec("buyer-17", noPrice, { userReachable: true, reply: { "value:price": text } });
+      return [r.execution_decision, field(r, "price").value ?? null];
+    };
+    check("typed \"120\": runs with the number 120", await typed("120"), ["execute", 120]);
+    check("  typed \"0x78\": not a number as written; asked again", await typed("0x78"), ["ask_user", null]);
+  });
   await attempt("approved when opening", async () => {
     // "Ask me about the listing": the user approves it when the delegation opens, for the listing shown then.
     //   That approval (6.3: bound to the values shown) holds at the executions; nothing is asked again.
