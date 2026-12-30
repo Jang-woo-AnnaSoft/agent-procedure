@@ -16,6 +16,7 @@
  *   4. ②: asked for the value only; nothing kept
  *   5. ①, the user already said to keep it ("keep the limit for next time"): not asked again whether to keep
  *   6. ①, a value already set: used, nothing asked
+ *   7. ①, a value and no answer on keeping: runs this time, nothing kept, not asked again
  */
 
 const { createPreflight } = require("../../execution-state-preflight");
@@ -126,6 +127,13 @@ const keep = answer => ({ trust: "user", field: "keep:payment_limit", answer });
     const { first } = await run(FIRST, { preSetData: { payment_limit: { value: "50", trust: "user" } } });
     check("the kept 50 is used; nothing asked, nothing proposed", [first.execution_decision, limit(first), asked(first), kept(first)],
       ["execute", 50, [], []]);
+  });
+
+  heading("7. no answer on keeping");
+  await attempt("value only", async () => {
+    const { second } = await run(FIRST, { reply: [value("50")] });
+    check("only the value answered: runs with 50 this time; nothing kept; not asked again",
+      [second.execution_decision, limit(second), kept(second), asked(second)], ["execute", 50, [], []]);
   });
 
   console.log(failures ? `\n${failures} FAILED` : "\nall passed");
