@@ -2,7 +2,7 @@
 
 For the provider's checklist and the user's alike.
 
-It looks like a prompt, but is written more strictly: a vague prompt still runs, while a line that cannot be judged stops the run and goes back to whoever wrote it.
+Most of this is how good prompts and code are already written. Only one thing differs: a vague prompt still runs, while a line that cannot be judged stops the run and goes back to whoever wrote it.
 
 - **One rule per line, with a label.** A line that checks three things is three lines. An unlabelled line is only read by the model.
 - **Keep only the lines that bear on this tool.** There is no limit on the number of lines, but each one costs: the first time it is used it is translated by a model call, and while a delegation is open it goes with every tool result, so the conversation grows with lines times calls. A user's lines that need an answer are asked together, so many lines mean many questions at once.
