@@ -798,8 +798,11 @@ function valueSourceRule(cond) {
     if (c.measured_within_user_range !== undefined && !withMeasured) {
       return { bad: "measured_within_user_range must be true or absent" };
     }
+    // [SETS FIRST] "If none is set, the user sets it first": the user keeps a value for this slot, and when
+    //   asked for it is also asked whether to keep it (5.2, 6.2). The provider's line says so; the model
+    //   that wrote the form only carries it.
     return { slot: c.slot, sources: new Set([...USER_SOURCES, ...(withMeasured ? ["measured_data"] : [])]),
-             settled: withMeasured };
+             settled: withMeasured, ...(c.user_sets_first === true ? { sets_first: true } : {}) };
   }
   return { bad: `a value_source condition must be [Required] or [Verify], not ${JSON.stringify(cond?.label ?? null)}` };
 }
@@ -814,8 +817,8 @@ function valueSourceRules(conditions) {
     const prev = bySlot.get(r.slot);
     bySlot.set(r.slot, prev
       ? { sources: new Set([...prev.sources].filter(s => r.sources.has(s))), settled: prev.settled || r.settled,
-          ids: [...prev.ids, cond.id ?? null] }
-      : { sources: r.sources, settled: r.settled, ids: [cond.id ?? null] });
+          ids: [...prev.ids, cond.id ?? null], sets_first: prev.sets_first === true || r.sets_first === true }
+      : { sources: r.sources, settled: r.settled, ids: [cond.id ?? null], sets_first: r.sets_first === true });
   }
   return bySlot;
 }
@@ -1589,6 +1592,9 @@ function formSchema(questions) {
         description: "yes to use this value, no if it is not right, or type the value you mean" };
     } else if (q.kind === "value") {
       properties[q.target] = { ...FORM_ONE_LINE, title: `${q.slot}: not given yet`, description: "type the value" };
+    } else if (q.kind === "keep") {
+      properties[q.target] = { type: "boolean", title: `${q.slot}: keep this value for next time?`,
+        description: "yes to keep it as your setting, no for this time only" };
     } else if (q.kind === "approve") {
       const vals = Object.entries(q.shown_text ?? {}).map(([k, v]) => `${k} = ${v}`).join(", ");
       properties[q.target] = { type: "boolean", title: `${q.description ?? q.id}${vals ? ` — for ${vals}` : ""}` };
@@ -1649,7 +1655,7 @@ function checkLocatedQuote(claim, instruction, from) {
 }
 
 async function readUserReplies(h, instruction, history) {
-  const out = { userAnswers: {}, checklistAnswers: {}, valueApprovals: {}, forms: [], withdrawals: {}, checks: [] };
+  const out = { userAnswers: {}, checklistAnswers: {}, valueApprovals: {}, forms: [], withdrawals: {}, keepAnswers: {}, checks: [] };
   if (!history.available) {
     // Nothing shows what this unit was asked, so no reply can be matched to a question (fail-closed).
     if (history.unlisted) {
@@ -1805,6 +1811,8 @@ async function readUserReplies(h, instruction, history) {
       out.forms.push({ question: q, answer: c.answer, located_at: c.located_at });
     } else if (q.kind === "withdraw") {
       out.withdrawals[q.id] = { answer: c.answer, located_at: c.located_at };
+    } else if (q.kind === "keep" && !c.none) {
+      out.keepAnswers[q.slot] = { answer: c.answer, quote: c.quote ?? null, located_at: c.located_at };
     }
   }
   return out;
@@ -2651,6 +2659,11 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
 
   // [REPLIES] What the user's words say about the questions this unit asked.
   const replies = await readUserReplies(h, instruction, history);
+  // [SETS FIRST] The user's answers to "keep this value for next time?", by slot. A yes is kept as the
+  //   words asking to keep it are ([KEEP]).
+  const keepAnswers = replies.keepAnswers ?? {};
+  const keptByAnswer = () => Object.entries(keepAnswers).filter(([field, a]) => a?.answer === true &&
+    !(extraction.keepValues ?? []).some(k => k.field === field)).map(([field, a]) => ({ field, quote: a.quote, located_at: a.located_at }));
   userAnswers = replies.userAnswers;
   checklistAnswers = replies.checklistAnswers;
   const answerChecks = [...replies.checks];
@@ -2927,6 +2940,13 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
       block.push(candidate
         ? `${f.name} = ${candidate.shown_text}${candidate.from_text ? ` (${candidate.from_text})` : ""}`
         : `${f.name}: not given yet`);
+      // [SETS FIRST] Asked with the value: whether to keep it. Not when the user's words already asked to keep
+      //   it ("from now on"), nor when they already answered.
+      if (sourceRules.get(f.name)?.sets_first === true && !(extraction.keepValues ?? []).some(k => k.field === f.name) &&
+          !(f.name in (keepAnswers ?? {}))) {
+        questions.push({ target: `keep:${f.name}`, kind: "keep", slot: f.name });
+        block.push(`${f.name}: keep this value for next time? (yes: kept as your setting; no: this time only)`);
+      }
     }
     const valuesByName = new Map(values.map(f => [f?.name, f]));
     const shownWith = waitingItems.filter(it => Array.isArray(it.waiting_on) && it.waiting_on.length > 0 &&
@@ -3332,7 +3352,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
                 const l = it.label === "prefer" ? "prefer" : userLabelOf(it);
                 return l === "prefer" ? { ...it, status: "prefer" } : l === "notice" ? { ...it, status: "disclosure_required" } : it;
               });
-              const k = keepFacts(judged, [...fields, ...extra_fields], extraction.keepValues, extraction.keepNames);
+              const k = keepFacts(judged, [...fields, ...extra_fields], [...(extraction.keepValues ?? []), ...keptByAnswer()], extraction.keepNames);
               return { ...(k ? { keep: k } : {}), delegation_lines: linesForDelegation(withApprovalNow(providerConditions), judged) };
             })() }
         // The digest it was scheduled under goes with it, written by the gate after the hook, so the trigger
@@ -3851,7 +3871,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
     ];
   }
 
-  const keep = keepFacts(finalUserChecklist, [...fields, ...extra_fields], extraction.keepValues, extraction.keepNames);
+  const keep = keepFacts(finalUserChecklist, [...fields, ...extra_fields], [...(extraction.keepValues ?? []), ...keptByAnswer()], extraction.keepNames);
   return {
     fixed, ...toolFacts, measurements, action_key, phase, fields, extra_fields,
     advisory_notes: advisoryNotes,   // Recorded only. Not part of the gate
