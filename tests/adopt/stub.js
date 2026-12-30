@@ -145,7 +145,7 @@ const ISO_WORDS = Object.keys(READINGS);
 function asAnswered(form) {
   const c = form?.compare;
   // A strict model fills every key: a value_source form without a measurement range says null.
-  if (c && typeof c === "object" && c.kind === "value_source") return { ...form, compare: { measured_within_user_range: null, ...c } };
+  if (c && typeof c === "object" && c.kind === "value_source") return { ...form, compare: { measured_within_user_range: null, user_sets_first: null, ...c } };
   if (!c || typeof c !== "object" || typeof c.kind === "string") return form;
   return { ...form, compare: c.source === "measured_data"
     ? { source: c.source, measure: c.measure, schema_json: JSON.stringify(c.schema) } : { schema_json: JSON.stringify(c) } };

@@ -1886,7 +1886,7 @@ function askAllGiven(id) {
     check("  every fixed shape has every key required (OpenAI strict)",
       Object.entries(SHAPES).filter(([, s]) => optional(s) > 0).map(([k]) => k), []);
     {
-      const asks = { comparable_form: { form: { compare: { kind: "value_source", slot: "time", measured_within_user_range: null }, constrains: ["time"] } },
+      const asks = { comparable_form: { form: { compare: { kind: "value_source", slot: "time", measured_within_user_range: null, user_sets_first: null }, constrains: ["time"] } },
                      replies: { replies: [{ target: "value:time", answer: true, none: null, choice: null, prefer: null, quote: "yes", segment_index: 0 }] } };
       const hn = createHooksN({ ask: async (m, sy, u, hook) => asks[hook], readToolDefinition: async () => TOOL });
       const form = await hn.proposeComparableForm({ declared_by: "user", label: "c", wording: "The time is the one", mcpTool: TOOL });
