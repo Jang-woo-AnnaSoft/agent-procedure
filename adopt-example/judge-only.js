@@ -151,8 +151,11 @@ const FORM_KINDS = [
   '{"source": "measured_data", "measure": "<measurement>", "schema": <JSON Schema>}  a fact the system measures, ' +
     'and the JSON Schema it must satisfy. With [Verify]: the schema is what passes without the user\'s yes; outside it ' +
     'the user is asked. Not for a line that says who gives a value. Only measurements in the list below can be named',
-  '{"kind": "user_approval"}  [Verify] only: the user confirms it each time, for the values of the fields it ' +
-    'constrains. Not for a line that only says who gives a value',
+  '{"kind": "user_approval", "shown_with": null}  [Verify] only: the user confirms it each time, for the values of the fields it ' +
+    'constrains. Not for a line that only says who gives a value. "shown_with": the measurements the line says are shown ' +
+    'with those values so the user can tell what they approve (an item\'s name and price as the system reads them), as ' +
+    'names from the list of measurements below; null when the line names none. If the line names any fact to show that ' +
+    'is not in that list, answer {"form": null}: do not leave that fact out and keep the rest',
   '<a JSON Schema>  a user\'s condition on one field\'s value; set constrains to that field',
 ];
 
@@ -184,7 +187,7 @@ const withoutNulls = o => (o && typeof o === "object" && !Array.isArray(o) ? Obj
 const SCHEMA_JSON = { type: "string", description: "the JSON Schema, written as JSON text" };
 const COMPARE = { anyOf: [
   obj({ kind: STR, slot: STR, measured_within_user_range: nullable(BOOL), user_sets_first: nullable(BOOL) }),
-  obj({ kind: STR }),
+  obj({ kind: STR, shown_with: nullable({ type: "array", items: STR }) }),
   obj({ source: STR, measure: STR, schema_json: SCHEMA_JSON }),
   obj({ schema_json: SCHEMA_JSON }),
 ] };
@@ -193,7 +196,7 @@ const SHAPES = {
   completion: obj({ completion: nullable(STR) }),
   action_name: obj({ action_name: nullable(STR), segment_index: nullable(INT) }),
   tool_match: obj({ approved: BOOL, reason: STR }),
-  comparable_form: obj({ form: nullable(obj({ compare: COMPARE, constrains: { type: "array", items: STR } })) }),
+  comparable_form: obj({ form: nullable(obj({ compare: COMPARE, constrains: { type: "array", items: STR } })), unread: nullable({ type: "array", items: STR }) }),
   user_conditions: obj({ conditions: { type: "array", items: obj(
     { quote: STR, segment_index: nullable(INT), constrains: { type: "array", items: STR }, withdrawn_by: nullable(obj({ quote: STR, segment_index: INT })),
       kind: { type: "string", enum: ["condition", "notice", "prefer", "verify"] }, keep: nullable(obj({ quote: STR, segment_index: INT })) }) },
@@ -482,13 +485,24 @@ function createHooks({ model = "model", ask, runId = "run", unitKey = null, mete
         (zoneLine ? `${zoneLine}\n` : "") + "\n" +
         `Declared by: ${declared_by}${label ? `\nLabel: [${label}]` : ""}\nCondition: ${wording}\n\n` +
         `Kinds:\n${FORM_KINDS.map(k => `  ${k}`).join("\n")}\n\n` +
-        'Reply as {"form": {"compare": <one of the kinds>, "constrains": ["<field>", ...]}} or {"form": null}',
+        'Reply as {"form": {"compare": <one of the kinds>, "constrains": ["<field>", ...]}, "unread": null} or ' +
+        '{"form": null, "unread": null}; with "form": null because the line names a fact to show that is not in the list ' +
+        'of measurements, put those facts, in the line\'s words, in "unread"',
         "comparable_form");
       const f = out?.form && typeof out.form === "object" ? { ...out.form, compare: openForm(withoutNulls(out.form.compare)) } : out?.form;
-      // The model looked and no form fits: said so, not left as no answer.
-      if (out && typeof out === "object" && "form" in out && out.form === null) return null;
+      // The model looked and no form fits: said so, not left as no answer. Why, when a fact the line shows is
+      //   not one this system reads: the record says which, and what it can read, so the line can be fixed.
+      const unread = Array.isArray(out?.unread) ? out.unread.filter(u => typeof u === "string" && u) : [];
+      if (out && typeof out === "object" && "form" in out && out.form === null) {
+        return unread.length ? { none: true, why: `the line names facts to show that no measurement here reads: ${unread.join(", ")} ` +
+          `(as the model read the line); measurements this system reads: ${measurements.length ? measurements.join(", ") : "(none)"}` } : null;
+      }
       if (!f || typeof f !== "object" || !f.compare || typeof f.compare !== "object") return undefined;
       if (f.compare.source === "measured_data" && !measurements.includes(f.compare.measure)) return undefined;
+      // A fact to show that this system cannot read: no form, with the names, rather than the line kept without it.
+      const notRead = Array.isArray(f.compare.shown_with) ? f.compare.shown_with.filter(n => !measurements.includes(n)) : [];
+      if (notRead.length) return { none: true, why: `the form names facts to show that no measurement here reads: ${notRead.join(", ")}; ` +
+        `measurements this system reads: ${measurements.length ? measurements.join(", ") : "(none)"}` };
       const constrains = Array.isArray(f.constrains) ? f.constrains.filter(n => n in props) : [];
       return { compare: f.compare, constrains, by: model };
     },
@@ -722,7 +736,7 @@ function aboutQuestion(q) {
     kind: q.kind,
     ...(q.kind === "value" ? { field: q.slot,
       ...(Array.isArray(q.choices) ? { choose_one: q.choices.map((c, i) => ({ choice: i, value: c.shown_text, from: c.from_text })) }
-                                   : { shown: q.candidate?.shown_text ?? null }) } : {}),
+                                   : { shown: q.candidate?.shown_text ?? null, ...(q.not_shown ? { not_shown: q.not_shown } : {}) }) } : {}),
     ...(q.kind === "approve" ? { item: q.description, for: q.shown_text,
                                  ...(q.declared_by === "user" ? { may_say_not_to_ask: true } : {}) } : {}),
     ...(q.kind === "confirm_form" ? { said: q.wording, checked_like_this: q.text } : {}),

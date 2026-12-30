@@ -228,6 +228,24 @@ result is not marked, and a date or a number only in the call is asked for as be
 nothing is offered. A value the user says no to is not shown again in that request, whoever proposed it
 (the assistant, a stored value, the last time): it is asked for.
 
+**An id the user cannot recognize.** A provider's `[Verify]` line can say what the system reads to show
+with a value: "The product is the one the user approves, shown with its name and price as the catalog
+reads them." Its form is `{ "kind": "user_approval", "shown_with": ["product_name", "product_price"] }`,
+names from your `MEASUREMENTS`. The call's value is then shown with those facts, read with it only to
+show them (they confirm nothing), even when the conversation never had the id, and one yes approves the
+value and the line for that bundle. If one fact cannot be read (an id the catalog does not have), the
+value is not shown for approval, and the user and the model are told what could not be read. When the
+line is judged, and at each later execution of a delegation, the facts are read again: if one differs,
+the user is asked again, showing what is read now, and with no one to ask it does not run. A line naming
+a fact no measurement reads is put into no form: it goes back to you, and the record says which fact and
+what the system can read.
+
+A `[Verify]` line compared in a measured form ("If the price is 300 USD or more, the user approves it
+first") is read in the same round, with the value shown, so the user is not asked twice. On the same
+measurement as a fact shown, the same yes approves it, for the reading shown. On another measurement (the
+charge, with shipping), it is asked beside the value and answered on its own. Only when it cannot be read
+with the value shown is it asked later. Either way it is read again when it is judged.
+
 **Keys.** Keys and addresses come from environment variables only. Never write them into these
 files. The provider's package reads its own key: `ANTHROPIC_API_KEY` for `@langchain/anthropic`,
 `OPENAI_API_KEY` for `@langchain/openai`.
