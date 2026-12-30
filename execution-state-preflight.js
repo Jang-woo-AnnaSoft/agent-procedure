@@ -3017,24 +3017,40 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
     // [READ WITH THE CANDIDATE] A value only the system gives (a [Required] value_source: the amount the
     //   payment system reads), not settled because it depends on a value still shown for approval: read
     //   with that value, only to show it and to read the lines on it in this round. It confirms nothing.
-    const displayValues = {};
-    if (Object.keys(shownValues).length > 0) {
+    const readable = m => m && !m[LOOKUP_HOOK_FAILED] && noneReport(m) === null && m.valid === true;
+    // The values to read with: the settled ones, the given shown ones, and what the system gives read with them.
+    const readingWith = async shown => {
+      const display = {};
       for (const f of values) {
-        if (!f || f.status === "known" || f.name in shownValues) continue;
+        if (!f || f.status === "known" || f.name in shown) continue;
         const r = sourceRules.get(f.name);
         if (!r || r.sources.size === 0 || ![...r.sources].every(x => SYSTEM_SOURCES.has(x))) continue;
-        const m = await measureNow(f.name, { ...settledValues, ...shownValues }, { forDisplay: true });
-        if (m && !m[LOOKUP_HOOK_FAILED] && noneReport(m) === null && m.valid === true) displayValues[f.name] = m.value;
+        const m = await measureNow(f.name, { ...settledValues, ...shown }, { forDisplay: true });
+        if (readable(m)) display[f.name] = m.value;
       }
-    }
-    const readWith = { ...settledValues, ...shownValues, ...displayValues };
+      return { display, all: { ...settledValues, ...shown, ...display } };
+    };
+    let { display: displayValues, all: readWith } = Object.keys(shownValues).length > 0
+      ? await readingWith(shownValues) : { display: {}, all: { ...settledValues } };
     // [REQUIRED WITH THE CANDIDATE] A provider's [Required] line in a measured form, read with the values
     //   shown. Not met: those values are not shown for approval, and the user and the model are told why,
     //   with the values the line is on (where a value could not be read, the same place says so). Nothing is
     //   decided: a reading with a value not confirmed confirms nothing (5.2), so this is no hold; the user may
     //   give another value, the model may propose another. Met: judged again once the values are settled.
     //   A line on a value not settled and not read with them (a limit asked in this round): not compared now.
-    let requiredFailed = false;
+    // Which value shown it is not met for: each is left out in turn, and the line read again without it. A
+    //   value without which the line cannot be read, or holds, is one it is about (the product, for the
+    //   amount); one without which it still does not hold is not (the address). The code reads the system;
+    //   it does not guess. When it is about none of them alone, no value is refused for it: it is told on
+    //   its own line, and judged when it is judged.
+    const unmetWith = async (c, name, w) => {
+      if (!(c.constrains ?? []).every(n => n in w)) return false;
+      const m = await measureNow(name, w, { forDisplay: true });
+      if (!readable(m)) return false;
+      const out = await safeHook(h.verifyProviderCondition, [c, { ...ctx, fields: values, extra_fields: [], measurements: { [name]: m } }],
+        () => ({ status: "unverified", source: null }));
+      return out?.status === "unmet" && out?.source === "measured_data" && !unfitMeasurement(c.compare.schema, m);
+    };
     if (Object.keys(shownValues).length > 0) {
       for (const c of providerConditions) {
         if (normalizeProviderLabel(c?.label) !== "required" || c.compare?.source !== "measured_data" || typeof c.compare.measure !== "string") continue;
@@ -3051,8 +3067,19 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
         if (out?.status !== "unmet" || out?.source !== "measured_data" || unfitMeasurement(c.compare.schema, m)) continue;
         const on = Object.fromEntries((c.constrains ?? []).filter(n => n in readWith).map(n => [n, readWith[n]]));
         const why = `${c.description ?? c.id} — ${factsText({ ...on, [measuredShownKey(c, name)]: m.value })}`;
+        const about = [];
         for (const q of questions) {
           if (q.kind !== "value" || !q.candidate) continue;
+          const others = Object.fromEntries(Object.entries(shownValues).filter(([k]) => k !== q.slot));
+          if (!(await unmetWith(c, name, (await readingWith(others)).all))) about.push(q);
+        }
+        if (about.length === 0) {
+          block.push(`Not met with the values shown, for none of them alone: ${why}`);
+          checks.push({ id: `${c.id}:with_values_shown`, kind: "candidate", slot: null, status: "rejected", source: null,
+                        note: `not met with the values shown, for none of them alone: ${why}`, required_unmet: c.id ?? null });
+          continue;
+        }
+        for (const q of about) {
           const said = `${q.candidate.shown_text}: ${why}`;
           checks.push({ id: `${q.slot}:candidate`, kind: "candidate", slot: q.slot, status: "rejected", source: null,
                         note: `not shown: ${said}`, required_unmet: c.id ?? null });
@@ -3061,11 +3088,12 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
           if (at >= 0) block[at] = `${q.slot}: not given yet (${said})`;
           delete shownValues[q.slot];
           delete q.candidate;
-          requiredFailed = true;
         }
+        // The values still shown are read again without those refused.
+        ({ display: displayValues, all: readWith } = await readingWith(shownValues));
       }
     }
-    if (!requiredFailed && Object.keys(shownValues).length > 0) {
+    if (Object.keys(shownValues).length > 0) {
       for (const c of providerConditions) {
         if (normalizeProviderLabel(c?.label) !== "verify" || c.compare?.source !== "measured_data" || typeof c.compare.measure !== "string") continue;
         // A line on a value not settled and not read with the candidate (a limit asked in this round): not
