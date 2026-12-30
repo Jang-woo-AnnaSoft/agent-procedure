@@ -18,8 +18,9 @@
  *   6. a slot with no such line: as before (the id, not in the conversation, is not given yet)
  *   7. a delegation: approved when it opened; at a later execution the price reads differently and no one
  *      can be asked: not run, recorded as such; the same price: runs
- *   8. a line naming a fact no measurement reads (its color): no form, and the record says why, so whoever
- *      wrote the line can fix it; nothing is kept, so the next run translates it again
+ *   8. a line naming a fact no measurement reads (its color): no form; the record keeps the line and what the
+ *      system can measure in one entry, so whoever wrote it sees what is missing; nothing is kept, so the
+ *      next run translates it again. A name the form gave that no measurement reads is named
  */
 
 const { createPreflight } = require("../../execution-state-preflight");
@@ -180,23 +181,37 @@ async function rounds(cat, instruction, id, { lines, between } = {}) {
   });
 
   heading("8. a fact no measurement reads");
-  await attempt("why", async () => {
-    const WHY = "the line names facts to show that no measurement here reads: its color (as the model read the line); measurements this system reads: product_name, product_price";
-    const line = "[Verify] The product is the one the user approves, shown with its color as the catalog reads it.";
-    const store = memStorage();
+  await attempt("beside the line", async () => {
+    const line = "The product is the one the user approves, shown with its color as the catalog reads it.";
     let asked = 0;
-    const h = { ...hooks(catalog(), undefined), getProviderConditions: undefined,
-      readToolDefinition: () => ({ ...TOOL, checklist: [{ document: "buy_product.md", text: line }] }),
-      proposeComparableForm: () => { asked++; return { none: true, why: WHY }; } };
+    const h = { ...hooks(catalog(), undefined),
+      readToolDefinition: () => ({ ...TOOL, checklist: [{ document: "buy_product.md", text: `[Verify] ${line}` }] }),
+      getMeasurableNames: () => ["product_name", "product_price"],
+      proposeComparableForm: () => { asked++; return null; } };
     delete h.getProviderConditions;
-    const p = createPreflight({ hooks: h, storage: store });
+    const p = createPreflight({ hooks: h, storage: memStorage() });
     const input = { userId: "u", toolCall: { name: "buy_product", arguments: { product_id: SONY } }, userChecklist: [], instruction: said("How about it?") };
     const r = await p.runPreflightAndRecord(input);
     const c = (r.provider_checklist ?? [])[0] ?? {};
-    check("no form: back to the provider, with why in the record",
-      [r.execution_decision, c.route, c.note], ["definition_repair", "definition_repair", `the line could not be put into a comparable form: no form fits: ${WHY}`]);
+    const told = (r.gate?.definition_repair ?? [])[0] ?? {};
+    check("no form: back to the provider; the line and what the system can measure, in one entry",
+      [r.execution_decision, c.route, told.description, told.note],
+      ["definition_repair", "definition_repair", line,
+       "the line could not be put into a comparable form: no form was proposed for this line; measurements this system reads: product_name, product_price"]);
     await p.runPreflightAndRecord(input);
     check("  nothing kept: the next run translates it again", asked, 2);
+  });
+  await attempt("a name the form gave", async () => {
+    const h = { ...hooks(catalog(), undefined),
+      readToolDefinition: () => ({ ...TOOL, checklist: [{ document: "buy_product.md", text: "[Verify] The product is the one the user approves, shown with its color." }] }),
+      getMeasurableNames: () => ["product_name", "product_price"],
+      proposeComparableForm: () => ({ none: true, why: "the form names facts to show that no measurement here reads: product_color" }) };
+    delete h.getProviderConditions;
+    const r = await createPreflight({ hooks: h, storage: memStorage() }).runPreflightAndRecord({
+      userId: "u", toolCall: { name: "buy_product", arguments: { product_id: SONY } }, userChecklist: [], instruction: said("How about it?") });
+    check("  a name the form gave that no measurement reads: named, beside the list",
+      (r.gate?.definition_repair ?? [])[0]?.note,
+      "the line could not be put into a comparable form: no form fits: the form names facts to show that no measurement here reads: product_color; measurements this system reads: product_name, product_price");
   });
 
   console.log(failures ? `\n${failures} FAILED` : "\nall passed");
