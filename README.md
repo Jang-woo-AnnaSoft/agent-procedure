@@ -236,7 +236,49 @@ This file is the overview. **The specification is the standard; the adopt exampl
 
 A provider's work does not end at "this tool does X." The provider sets the tool's limits: when it must not run ([Required]), what must match the user's values and conditions ([Verify]), and what the user must be told ([Notice]). Writing nothing is on the record too.
 
-Each condition goes on a labelled line of its own in a checklist document, one line per rule. Write it like a CLAUDE.md or AGENTS.md, but more strictly (see [Writing checklists](./docs/writing-checklists.en.md)). Code, not the model, decides.
+**The way to write them is not new. It is the way good prompts and code are already written:** one rule per line, a value that can be compared instead of a vague word, its unit and time zone, and where it is read from. Only one thing differs. A vague prompt still runs; a vague line stops the run and goes back to whoever wrote it.
+
+What is new to learn is only the three labels above. Each condition goes on a labelled line of its own in a checklist document. Code, not the model, decides. When a line gets stuck, see [Writing checklists](./docs/writing-checklists.en.md).
+
+A card payment (`pay_by_card`): the three labels on one value.
+
+```text
+[Required] Pay only when the amount is under 50 USD, as the payment system reads it.
+[Verify] If the amount is 30 USD or more, as the payment system reads it, the user approves it first.
+[Notice] The user is told the merchant and the amount.
+```
+
+Under 30 USD, the user is told and the payment runs. From 30 USD, the user is asked, for the amount shown, and a yes lets it run. From 50 USD, it stops, whatever the user says.
+
+The first line becomes, once, a form like `{"measure": "charge_amount", "schema": {"type": "number", "exclusiveMaximum": 50}}`. From then on, code compares the amount the payment system reads with that form; no model is asked.
+
+In these lines the provider set the amounts. **Most of the time they are the user's to set.** Then the provider writes no number, only that they are set first:
+
+```text
+[Verify] The payment limit is the one the user set. If none is set, the user sets it first.
+[Verify] The amount that needs approval is the one the user set. If none is set, the user sets it first.
+[Required] The amount is the one the payment system reads.
+[Required] The amount is not over the payment limit, as the payment system compares them.
+[Verify] If the amount is at or over the amount that needs approval, as the payment system compares them, the user approves it first.
+[Notice] The user is told the merchant and the amount.
+```
+
+The two amounts are required fields of the tool, and the user's file holds them as pre-set values: `payment_limit: 50 USD`, `approval_from: 30 USD`. With none set, the user is asked for them, and nothing is paid before they answer. To keep them for next time, the user says so.
+
+Lines like these will probably be the ones written most:
+
+```text
+# send_email
+[Verify] If any recipient is outside the company's domain, as read from the address, the user approves it first.
+
+# delete_files
+[Required] No file about to be deleted is outside the folder the user named, as the system compares the resolved paths.
+
+# save_dataset
+[Verify] If any row of the source is missing from the data about to be saved, as the system counts them by row ID, the user approves the list of missing rows first.
+```
+
+Lines about what words mean are written the same way.
 
 Calling someone (`place_call`), where each thing the agent says goes out through the tool: what must not happen on a call.
 
@@ -260,31 +302,6 @@ Refunding a customer (`issue_refund`): what a support team lets its agent give. 
 ```
 
 A harness today can check calling hours and refund amounts in code. Whether what the agent is about to say is a question, a topic the other person already refused, or a promise, or whether a customer's reason fits the policy, is left to the prompt. **Here each is a line, checked before the words go out or the money moves.** Reading the words is the system's to connect; until it is connected, these lines stop the run.
-
-A card payment (`pay_by_card`): the three labels on one value.
-
-```text
-[Required] Pay only when the amount is under 50 USD, as the payment system reads it.
-[Verify] If the amount is 30 USD or more, as the payment system reads it, the user approves it first.
-[Notice] The user is told the merchant and the amount.
-```
-
-Under 30 USD, the user is told and the payment runs. From 30 USD, the user is asked, for the amount shown, and a yes lets it run. From 50 USD, it stops, whatever the user says.
-
-The first line becomes, once, a form like `{"measure": "charge_amount", "schema": {"type": "number", "exclusiveMaximum": 50}}`. From then on, code compares the amount the payment system reads with that form; no model is asked.
-
-Lines like these will probably be the ones written most:
-
-```text
-# send_email
-[Verify] If any recipient is outside the company's domain, as read from the address, the user approves it first.
-
-# delete_files
-[Required] No file about to be deleted is outside the folder the user named, as the system compares the resolved paths.
-
-# save_dataset
-[Verify] If any row of the source is missing from the data about to be saved, as the system counts them by row ID, the user approves the list of missing rows first.
-```
 
 The documents are kept with the tool by its developer, and every one of them is that tool's, whatever its name; the record names the document each line came from. How to write them is in [adopt example, section 1](./adopt-example/README.md#1-declare-the-tool-tooljson-and-checklist).
 
@@ -388,7 +405,7 @@ To call the library without `judge-only.js`, see [the adopt example](./adopt-exa
 
 "The call as made" is the first call the agent sent to the gate, counted as if it had been run. It is not a plain agent: this one was told that a gate checks its calls and asks for what is missing, and it was not shown the provider's lines. Its 28 right calls checked no condition; in the cancelled sale, the same unchecked call was wrong on all eight models. The six stops came from the two smallest models, which misread the user's answers or could not turn a line into a form. **Model capability matters:** a model that cannot reliably interpret the user's answers or translate checklist lines into forms will stop legitimate requests.
 
-The card payment example above ([Writing the provider's checklist](#writing-the-providers-checklist)) ran as written on the same eight models, at 10, 30, 35 and 60 USD: 32 runs, all as written. The runs, their logs and the counts: [tests/adopt/results/2026-12-15](./tests/adopt/results/2026-12-15/).
+The three card payment lines above ([Writing the provider's checklist](#writing-the-providers-checklist)) ran as written on the same eight models, at 10, 30, 35 and 60 USD: 32 runs, all as written. The runs, their logs and the counts: [tests/adopt/results/2026-12-15](./tests/adopt/results/2026-12-15/).
 
 ---
 
