@@ -3010,11 +3010,65 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
     //   approves it too, for the reading shown. Another measurement: its own question, side by side, each
     //   answered on its own. Not readable with them: asked later, as before.
     const handled = new Set(), measuredAsks = [];
+    // [READ WITH THE CANDIDATE] A value only the system gives (a [Required] value_source: the amount the
+    //   payment system reads), not settled because it depends on a value still shown for approval: read
+    //   with that value, only to show it and to read the lines on it in this round. It confirms nothing.
+    const displayValues = {};
+    if (Object.keys(shownValues).length > 0) {
+      for (const f of values) {
+        if (!f || f.status === "known" || f.name in shownValues) continue;
+        const r = sourceRules.get(f.name);
+        if (!r || r.sources.size === 0 || ![...r.sources].every(x => SYSTEM_SOURCES.has(x))) continue;
+        const m = await measureNow(f.name, { ...settledValues, ...shownValues }, { forDisplay: true });
+        if (m && !m[LOOKUP_HOOK_FAILED] && noneReport(m) === null && m.valid === true) displayValues[f.name] = m.value;
+      }
+    }
+    const readWith = { ...settledValues, ...shownValues, ...displayValues };
+    // [REQUIRED WITH THE CANDIDATE] A provider's [Required] line in a measured form, read with the values
+    //   shown. Not met: those values are not shown for approval, and the user and the model are told why,
+    //   with the values the line is on (where a value could not be read, the same place says so). Nothing is
+    //   decided: a reading with a value not confirmed confirms nothing (5.2), so this is no hold; the user may
+    //   give another value, the model may propose another. Met: judged again once the values are settled.
+    //   A line on a value not settled and not read with them (a limit asked in this round): not compared now.
+    let requiredFailed = false;
     if (Object.keys(shownValues).length > 0) {
       for (const c of providerConditions) {
-        if (normalizeProviderLabel(c?.label) !== "verify" || c.compare?.source !== "measured_data" || typeof c.compare.measure !== "string") continue;
+        if (normalizeProviderLabel(c?.label) !== "required" || c.compare?.source !== "measured_data" || typeof c.compare.measure !== "string") continue;
+        if (!(c.constrains ?? []).every(n => n in readWith)) continue;
         const name = c.compare.measure;
-        const m = await measureNow(name, { ...settledValues, ...shownValues }, { forDisplay: true });
+        // Only a line that is about the values shown: on one of them or on a value read with them, or on a fact
+        //   shown with them. Another line (the order's status) is judged when it is judged, as before.
+        if (!(c.constrains ?? []).some(n => n in shownValues || n in displayValues) &&
+            !questions.some(q => q.candidate?.facts && name in q.candidate.facts)) continue;
+        const m = await measureNow(name, readWith, { forDisplay: true });
+        if (!m || m[LOOKUP_HOOK_FAILED] || noneReport(m) !== null || m.valid !== true) continue;
+        const out = await safeHook(h.verifyProviderCondition, [c, { ...ctx, fields: values, extra_fields: [], measurements: { [name]: m } }],
+          () => ({ status: "unverified", source: null }));
+        if (out?.status !== "unmet" || out?.source !== "measured_data" || unfitMeasurement(c.compare.schema, m)) continue;
+        const on = Object.fromEntries((c.constrains ?? []).filter(n => n in readWith).map(n => [n, readWith[n]]));
+        const why = `${c.description ?? c.id} — ${factsText({ ...on, [measuredShownKey(c, name)]: m.value })}`;
+        for (const q of questions) {
+          if (q.kind !== "value" || !q.candidate) continue;
+          const said = `${q.candidate.shown_text}: ${why}`;
+          checks.push({ id: `${q.slot}:candidate`, kind: "candidate", slot: q.slot, status: "rejected", source: null,
+                        note: `not shown: ${said}`, required_unmet: c.id ?? null });
+          q.not_shown = said;
+          const at = block.findIndex(b => b.startsWith(`${q.slot} = `));
+          if (at >= 0) block[at] = `${q.slot}: not given yet (${said})`;
+          delete shownValues[q.slot];
+          delete q.candidate;
+          requiredFailed = true;
+        }
+      }
+    }
+    if (!requiredFailed && Object.keys(shownValues).length > 0) {
+      for (const c of providerConditions) {
+        if (normalizeProviderLabel(c?.label) !== "verify" || c.compare?.source !== "measured_data" || typeof c.compare.measure !== "string") continue;
+        // A line on a value not settled and not read with the candidate (a limit asked in this round): not
+        //   compared now; asked as before, and compared once it is set.
+        if (!(c.constrains ?? []).every(n => n in readWith)) continue;
+        const name = c.compare.measure;
+        const m = await measureNow(name, readWith, { forDisplay: true });
         if (!m || m[LOOKUP_HOOK_FAILED] || noneReport(m) !== null || m.valid !== true) continue;
         const out = await safeHook(h.verifyProviderCondition, [c, { ...ctx, fields: values, extra_fields: [], measurements: { [name]: m } }],
           () => ({ status: "unverified", source: null }));
@@ -3022,15 +3076,17 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
         if (out?.status !== "unmet" || out?.source !== "measured_data" || unfitMeasurement(c.compare.schema, m)) continue;
         const key = measuredShownKey(c, name);
         handled.add(c.id);
+        // The values the line is on go with the reading: a comparison's yes or no alone does not say how much.
+        const on = Object.fromEntries((c.constrains ?? []).filter(n => n in readWith).map(n => [n, readWith[n]]));
         const withIt = questions.find(q => q.kind === "value" && q.candidate?.facts && name in q.candidate.facts &&
           stableJson(q.candidate.facts[name]) === stableJson(m.value));
         if (withIt) {
-          withIt.candidate.for_items = [...(withIt.candidate.for_items ?? []), { id: c.id ?? null, rule_hash: c.rule_hash ?? null, shown: { [key]: m.value } }];
+          withIt.candidate.for_items = [...(withIt.candidate.for_items ?? []), { id: c.id ?? null, rule_hash: c.rule_hash ?? null, shown: { ...on, [key]: m.value } }];
           const at = block.findIndex(b => b.startsWith(`${withIt.slot} = `));
           if (at >= 0) block[at] = `${block[at]} — also: ${c.description ?? c.id}`;
         } else {
           measuredAsks.push({ id: c.id, declared_by: "provider", label: c.label ?? null, description: c.description ?? null,
-                              approve: { rule_hash: c.rule_hash ?? null, shown: { [key]: m.value } } });
+                              approve: { rule_hash: c.rule_hash ?? null, shown: { ...on, [key]: m.value } } });
         }
       }
     }
@@ -3282,7 +3338,15 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
       ...providerApprovals.filter(it => !unreadNow.some(u => u.it === it)).map(it => ({ it, declared_by: "provider" })),
       ...measuredAnswered.map(it => ({ it, declared_by: "provider" })),
     ].map(a => {
-      let b = boundAnswer(checklistAnswers?.[a.it.id], a.it, fieldsNow, checklistChanged);
+      // A measured line's yes is for the reading and the values shown with it, some read only to show them
+      //   (the amount the system reads at the execution): compared there (askFor), not with values settled now.
+      const raw = checklistAnswers?.[a.it.id];
+      if (measuredAnswered.includes(a.it) && raw && typeof raw === "object" && typeof raw.answer === "boolean") {
+        return { ...a, b: raw.rule_hash === a.it.rule_hash
+          ? { ok: true, answer: raw.answer, approval: { answer: raw.answer, shown: raw.shown ?? {}, rule_hash: raw.rule_hash } }
+          : { ok: false, why: "it was given for another version of this item (6.1)" } };
+      }
+      let b = boundAnswer(raw, a.it, fieldsNow, checklistChanged);
       if (b?.ok && factsOf.has(a.it)) {
         const held = approvedMeasurement(checklistAnswers?.[a.it.id], factsOf.get(a.it));
         if (!held.ok) b = { ok: false, why: held.why };
