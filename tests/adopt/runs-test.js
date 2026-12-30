@@ -282,7 +282,7 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
       [L.within]: { compare: { source: "measured_data", measure: "amount_within_limit", schema: { const: true } }, constrains: ["amount", "payment_limit"] },
       [L.approve]: { compare: { source: "measured_data", measure: "amount_below_approval", schema: { const: true } }, constrains: ["amount", "approval_from"] },
     };
-    const shop = ({ preSet = {}, calls, shipping = { v: 10 }, address = null }) => {
+    const shop = ({ preSet = {}, calls, shipping = { v: 10 }, address = null, amountOf = null }) => {
       const d = address ? defWith({ address: { type: "string" } }) : def;
       return flow({ def: d, text: "Yes, that one.", preSet,
         before: [new HumanMessage("Buy me noise-cancelling headphones."),
@@ -292,8 +292,9 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
         measure: async (name, st) => {
           const v = st?.values ?? {};
           const p = CATALOG[v.product_id];
-          if (!p) return { valid: false };
-          const amount = p.price + shipping.v;
+          if (!p && !amountOf) return { valid: false };
+          const amount = amountOf ? amountOf(v, p) : p.price + shipping.v;
+          if (amount === null || (!p && /^product_/.test(name))) return { valid: false };
           if (name === "product_name") return { valid: true, value: p.name };
           if (name === "product_price") return { valid: true, value: p.price };
           if (name === "amount") return { valid: true, value: amount };
@@ -357,6 +358,18 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
     check("    the address approved; the next product shown on its own and bought, with that address",
       [re.length, re[2]?.targets, /Anker Q30/.test(re[2]?.block?.[0] ?? ""), e.ran.map(a => [a.product_id, a.address])],
       [3, ["value:product_id"], true, [["P000002", "12 Mapo-daero"]]]);
+
+    // Over the limit by either alone (349 for the product, 359 once the address is known, the limit 300):
+    //   leaving out one still leaves it over, so neither is refused for it; it is told on its own line.
+    const g = shop({ preSet: kept(300, 1000), calls: ["P000001"], address: "12 Mapo-daero",
+      amountOf: (v, p) => (v.address ? 359 : p ? p.price : null) });
+    const rg = await rounds(g);
+    if (process.env.SHOW) console.log(JSON.stringify(rg, null, 2));
+    check("  over the limit whichever is left out: neither refused, told on a line of its own",
+      [rg[0]?.block?.some(b => /^product_id = "P000001"/.test(b)), rg[0]?.block?.some(b => /^address = "12 Mapo-daero"/.test(b)),
+       (rg[0]?.block ?? []).filter(b => /^Not met with the values shown, for none of them alone: .*amount = 359, payment_limit = 300/.test(b)).length],
+      [true, true, 1]);
+    check("    both approved: judged with the settled values, and not paid", g.ran.length, 0);
 
     // No limit set: the product, the limits and whether to keep them, in one round; the limit answered is held to.
     const d = shop({ calls: ["P000001"] });
