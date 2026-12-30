@@ -1453,7 +1453,7 @@ async function listRecords(h, key) {
 const NOT_VALUE_ASKS = new Set(["intent_undetermined", "intent_undetermined_exhausted", "tool_undetermined",
                                 "tool_undetermined_exhausted", "branch_unresolved", "branch_conflict"]);
 async function unitHistory(h, actionKey, phase) {
-  const none = { available: false, asked: new Map(), askings: [], ask_attempts: 0, lookup_attempts: 0, tool_attempts: 0, conditions: null, values: {}, answers: new Map() };
+  const none = { available: false, asked: new Map(), askings: [], ask_attempts: 0, lookup_attempts: 0, tool_attempts: 0, conditions: null, values: {}, answers: new Map(), declined: {} };
   if (typeof actionKey !== "string" || actionKey === "") return none;
   const all = await listRecords(h, actionKey);
   if (!all) return { ...none, unlisted: true };
@@ -1461,7 +1461,7 @@ async function unitHistory(h, actionKey, phase) {
   for (let i = all.length - 1; i >= 0; i--) if (all[i]?.execution_decision === "executed") { start = i + 1; break; }
   const recs = all.slice(start).filter(r => r && typeof r === "object" && r.kind !== FORM_APPROVAL_KIND &&
     r.kind !== FORM_TRANSLATION_KIND);
-  const out = { available: true, asked: new Map(), askings: [], ask_attempts: 0, lookup_attempts: 0, tool_attempts: 0, conditions: null, values: {}, answers: new Map() };
+  const out = { available: true, asked: new Map(), askings: [], ask_attempts: 0, lookup_attempts: 0, tool_attempts: 0, conditions: null, values: {}, answers: new Map(), declined: {} };
   for (const r of recs) {
     // The executing side's record is the verdict it read, with its own decision on it: counted once, as the
     //   verdict.
@@ -1472,6 +1472,12 @@ async function unitHistory(h, actionKey, phase) {
       if (f?.source === "instruction" && Number.isInteger(f.read_through) && Number.isInteger(f.located_at?.segment_index) &&
           Array.isArray(f.located_at?.span) && typeof f.name === "string") {
         out.values[f.name] = { value: f.value, segment_index: f.located_at.segment_index, span: f.located_at.span.slice(0, 2), read_through: f.read_through };
+      }
+    }
+    // The values the user said no to when shown ([DECLINED]), by slot.
+    for (const c of Array.isArray(r.value_checks) ? r.value_checks : []) {
+      if (c?.kind === "answer" && c.answer === false && "declined" in c && typeof c.slot === "string") {
+        (out.declined[c.slot] ??= []).push(c.declined);
       }
     }
     // The conditions taken from the user's words, and how far those words were read ([USER CONDITIONS]).
@@ -1537,17 +1543,31 @@ function sameCallValue(a, b, schema) {
 //   assistant's proposal, not the user's words (8.8). Only:
 //   - text the user was shown: an assistant segment marked to_user (a tool's result the user never saw is
 //     not one), with a user segment after it;
-//   - the call's value as a whole word there: "2" is not in "2pm", nor "45" in "145";
+//   - the call's value as a whole word there: "2" is not in "2pm", nor "45" in "145". The edge is checked
+//     only between letters or digits of scripts written with spaces: Korean and Japanese attach particles
+//     ("Sony WH-1000XM6는", "홍대입구역 보관함에서", "ソニーのヘッドホン"), and Chinese uses no spaces;
+//   - a value with a letter in it: digits alone ("2", "45") match too easily, as in "2개";
 //   - a text field. A number or true/false matches too easily, and says nothing of which field it was for.
 // BREAKS: show any value the call carries and a date the model made up comes as "use this?", and the user
 //   says yes without looking (2.2).
+const SPACED = /^(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])[\p{L}\p{N}]$/u;
+function wholeIn(text, v) {
+  const chars = [...v], first = chars[0], last = chars.at(-1);
+  for (let at = text.indexOf(v); at >= 0; at = text.indexOf(v, at + 1)) {
+    const before = [...text.slice(0, at)].at(-1), after = [...text.slice(at + v.length)][0];
+    const joinedBefore = before !== undefined && SPACED.test(before) && SPACED.test(first);
+    const joinedAfter = after !== undefined && SPACED.test(after) && SPACED.test(last);
+    if (!joinedBefore && !joinedAfter) return true;
+  }
+  return false;
+}
 function offeredToUser(value, schema, instruction) {
-  if (typeof value !== "string" || value.trim() === "" || schema?.type !== "string") return false;
+  if (typeof value !== "string" || schema?.type !== "string") return false;
+  const v = value.trim();
+  if (v === "" || !/\p{L}/u.test(v)) return false;
   const segs = Array.isArray(instruction) ? instruction : [];
-  const esc = value.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const whole = new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "u");
   return segs.some((seg, i) => seg?.trust === "assistant" && seg.to_user === true && typeof seg.text === "string" &&
-    whole.test(seg.text) && segs.slice(i + 1).some(u => u?.trust === "user"));
+    wholeIn(seg.text, v) && segs.slice(i + 1).some(u => u?.trust === "user"));
 }
 
 // [REPLIES] The user's answers, read from their own words. The model asked in conversation; the user's
@@ -1760,8 +1780,10 @@ async function readUserReplies(h, instruction, history) {
       continue;
     }
     const q = c.q;
+    // [DECLINED] A no to a value shown: the value is kept on the check, and it is not shown again in this unit.
+    const declined = q.kind === "value" && !c.none && c.answer === false && q.candidate ? { declined: q.candidate.value } : {};
     out.checks.push(entry(target, { status: "checked", source: "user_answer", located_at: c.located_at,
-      answer: c.none ? "none" : c.answer, ...(c.carried ? { carried: true, note: "accepted in an earlier round; its place checked again ([ANSWER CARRIED])" } : {}) }));
+      answer: c.none ? "none" : c.answer, ...declined, ...(c.carried ? { carried: true, note: "accepted in an earlier round; its place checked again ([ANSWER CARRIED])" } : {}) }));
     if (q.kind === "value") {
       if (c.none) out.userAnswers[q.slot] = { none: "absent" };
       else if (Array.isArray(q.choices) && Number.isInteger(c.choice)) {
@@ -2874,6 +2896,15 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
                         note: `proposeValue failed: ${failure}` });
         } else if (p && typeof p === "object" && "value" in p) { proposal = p.value; from = "model"; }
         else if (offeredToUser(toolCall?.arguments?.[f.name], schema, instruction)) { proposal = toolCall.arguments[f.name]; from = "assistant"; }
+      }
+      // [DECLINED] A value the user said no to in this unit is not shown again, whoever proposes it: asked as
+      //   not given yet. BREAKS: show it again and "no" only leads to the same question.
+      const declinedHere = [...(history.declined?.[f.name] ?? []),
+        ...answerChecks.filter(c => c?.slot === f.name && c.answer === false && "declined" in c).map(c => c.declined)];
+      if (from !== null && declinedHere.some(v => stableJson(v) === stableJson(proposal))) {
+        checks.push({ id: `${f.name}:candidate`, kind: "candidate", slot: f.name, status: "rejected", source: null,
+                      note: "not shown: the user said no to this value in this unit" });
+        from = null;
       }
       let candidate = null;
       if (from !== null) {
