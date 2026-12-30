@@ -16,6 +16,13 @@
  *      B's id; the user is shown B's name and price as the catalog reads them, and approves what will run
  *   5. one round ([ONE ROUND]): a price line on the same measurement is approved by the same yes; a charge
  *      line on another measurement is asked side by side, in the same round
+ *   6. the card payment's six lines (README) with the shop line, in one tool: the amount the payment system
+ *      reads is read with the product shown ([READ WITH THE CANDIDATE]); approval from a set amount is asked
+ *      in the same round, with the amount; a change after the yes is asked again
+ *   7. the [Required] limit read with the product shown ([REQUIRED WITH THE CANDIDATE]): over the limit, the
+ *      product is not shown for approval and why is told, nothing decided; the next product the model
+ *      proposes is shown and bought. With no limit set: the product, the limits and whether to keep them
+ *      are asked, and the limit answered is held to
  */
 
 const path = require("path");
@@ -55,8 +62,12 @@ function stand_in({ act, completion = "once", fields = [], values = {}, forms = 
       return { value: field in values ? values[field] : null };
     }
     if (hook === "replies") {
-      const qs = JSON.parse(user.slice(user.indexOf("["), user.indexOf("\n\nSegments:")));
-      const segs = JSON.parse(user.slice(user.indexOf("[", user.indexOf("Segments:")), user.lastIndexOf("]") + 1));
+      let qs, segs;
+      try {
+        qs = JSON.parse(user.slice(user.indexOf("["), user.indexOf("\n\nSegments:")));
+        const from = user.indexOf("[", user.indexOf("Segments:"));
+        segs = JSON.parse(user.slice(from, user.indexOf("\n]", from) + 2));
+      } catch { return { replies: [] }; }
       const last = segs.length - 1;
       return { replies: /^yes\b/i.test(segs[last]?.text ?? "") ? qs.filter(q => q.asked_after_segment < last).map(q => ({
         target: q.target, answer: true, none: null, choice: null, prefer: null, quote: "yes", segment_index: last })) : [] };
@@ -68,12 +79,12 @@ function stand_in({ act, completion = "once", fields = [], values = {}, forms = 
 }
 
 let thread = 0;
-function flow({ def, text, ask, measure, measurements = [], toolCalls, userChecklist = [], before = [] }) {
+function flow({ def, text, ask, measure, measurements = [], toolCalls, userChecklist = [], before = [], preSet = {} }) {
   const ran = [];
   const connect = {
     ask, readToolDefinition: async n => (n === def.name ? def : undefined), measure,
     labelInput: realConnect.labelInput, notify: async () => {}, store: recordStore(new InMemoryStore()),
-    readPreSet: async () => ({}), MEASUREMENTS: Object.fromEntries(measurements.map(n => [n, async () => undefined])), MODEL_NAME: "stand-in",
+    readPreSet: async () => preSet, MEASUREMENTS: Object.fromEntries(measurements.map(n => [n, async () => undefined])), MODEL_NAME: "stand-in",
   };
   const t = tool(async args => { ran.push(args); return "done"; }, { name: def.name, description: def.description, schema: def.inputSchema });
   const agent = createAgent({ model: new FakeToolCallingModel({ toolCalls }), tools: [t], checkpointer: new MemorySaver(),
@@ -242,6 +253,101 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
     check("  the charge line on another measurement: asked side by side, in the same round; bought",
       [r2.length, (r2[0]?.targets ?? []).map(t => t.split(":")[0]), r2[0]?.block?.[1], other.ran.length],
       [1, ["value", "approve"], `${CHARGE} — for charge_amount = 359`, 1]);
+  }
+
+  console.log("\n--- 6. the card payment's six lines, with the shop line ---");
+  {
+    const SHOW = "The product is the one the user approves, shown with its name and price as the catalog reads them.";
+    const L = {
+      limit: "The payment limit is the one the user set. If none is set, the user sets it first.",
+      from: "The amount that needs approval is the one the user set. If none is set, the user sets it first.",
+      amount: "The amount is the one the payment system reads.",
+      within: "The amount is not over the payment limit, as the payment system compares them.",
+      approve: "If the amount is at or over the amount that needs approval, as the payment system compares them, the user approves it first.",
+      notice: "The user is told the merchant and the amount.",
+    };
+    const CATALOG = { P000001: { name: "Sony WH-1000XM6", price: 349 }, P000002: { name: "Anker Q30", price: 200 } };
+    const def = { name: "buy_with_card", description: "Buy a product from the catalog and pay by card.",
+      inputSchema: { type: "object", properties: { product_id: { type: "string", pattern: "^P\\d{6}$" }, amount: { type: "number" },
+        payment_limit: { type: "number" }, approval_from: { type: "number" } }, required: ["product_id", "amount", "payment_limit", "approval_from"] },
+      checklist: [{ document: "buy_with_card.md", text: [`[Verify] ${SHOW}`, `[Verify] ${L.limit}`, `[Verify] ${L.from}`, `[Required] ${L.amount}`,
+        `[Required] ${L.within}`, `[Verify] ${L.approve}`, `[Notice] ${L.notice}`].join("\n") + "\n" }] };
+    const forms = {
+      [SHOW]: { compare: { kind: "user_approval", shown_with: ["product_name", "product_price"] }, constrains: ["product_id"] },
+      [L.limit]: { compare: { kind: "value_source", slot: "payment_limit", user_sets_first: true }, constrains: ["payment_limit"] },
+      [L.from]: { compare: { kind: "value_source", slot: "approval_from", user_sets_first: true }, constrains: ["approval_from"] },
+      [L.amount]: { compare: { kind: "value_source", slot: "amount" }, constrains: ["amount"] },
+      [L.within]: { compare: { source: "measured_data", measure: "amount_within_limit", schema: { const: true } }, constrains: ["amount", "payment_limit"] },
+      [L.approve]: { compare: { source: "measured_data", measure: "amount_below_approval", schema: { const: true } }, constrains: ["amount", "approval_from"] },
+    };
+    const shop = ({ preSet = {}, calls, shipping = { v: 10 } }) => {
+      return flow({ def, text: "Yes, that one.", preSet,
+        before: [new HumanMessage("Buy me noise-cancelling headphones."), new AIMessage("How about the Sony WH-1000XM6?")],
+        ask: stand_in({ act: "Buy", fields: ["product_id", "amount", "payment_limit", "approval_from"], forms }),
+        measurements: ["product_name", "product_price", "amount", "amount_within_limit", "amount_below_approval"],
+        measure: async (name, st) => {
+          const v = st?.values ?? {};
+          const p = CATALOG[v.product_id];
+          if (!p) return { valid: false };
+          const amount = p.price + shipping.v;
+          if (name === "product_name") return { valid: true, value: p.name };
+          if (name === "product_price") return { valid: true, value: p.price };
+          if (name === "amount") return { valid: true, value: amount };
+          if (name === "amount_within_limit") return typeof v.payment_limit === "number" ? { valid: true, value: amount <= v.payment_limit } : { valid: false };
+          if (name === "amount_below_approval") return typeof v.approval_from === "number" ? { valid: true, value: amount < v.approval_from } : { valid: false };
+          return { valid: false };
+        },
+        toolCalls: [...calls.map((id, i) => [{ name: def.name, args: { product_id: id }, id: `c${i + 1}` }]), []] });
+    };
+    const kept = (limit, from) => ({ payment_limit: { value: String(limit), trust: "user" }, approval_from: { value: String(from), trust: "user" } });
+    const rounds = async (f, answer = q => Object.fromEntries((q.questions ?? []).map(x => [x.target, true])), between = () => {}) => {
+      const out = [];
+      await f.start();
+      for (let i = 0; i < 6; i++) {
+        const [q] = await f.waiting();
+        if (!q) break;
+        out.push({ targets: (q.questions ?? []).map(x => x.target.replace(/^approve:.*/, "approve")), block: q.block });
+        between(i);
+        await f.resume(answer(q, i));
+      }
+      return out;
+    };
+
+    // Approval from a set amount: product and amount in one round.
+    const a = shop({ preSet: kept(1000, 300), calls: ["P000001"] });
+    const ra = await rounds(a);
+    if (process.env.SHOW) console.log(JSON.stringify(ra, null, 2));
+    check("over the amount that needs approval: product and amount asked in one round; bought",
+      [ra.length, ra[0]?.targets, ra[0]?.block?.some(b => /amount = 359/.test(b)), a.ran.length], [1, ["value:product_id", "approve"], true, 1]);
+
+    // The amount changes after the yes: asked again, showing the amount read now.
+    const shipping = { v: 10 };
+    const b = shop({ preSet: kept(1000, 300), calls: ["P000001"], shipping });
+    const rb = await rounds(b, undefined, i => { if (i === 0) shipping.v = 20; });
+    if (process.env.SHOW) console.log(JSON.stringify(rb, null, 2));
+    check("  the amount changes after the yes: asked again, for the amount read now; bought on that yes",
+      [rb.length, rb[1]?.targets?.length, rb[1]?.block?.some(b => /amount = 369/.test(b)), b.ran.length], [2, 1, true, 1]);
+
+
+    console.log("\n--- 7. the [Required] limit read with the product shown ---");
+    // Over the limit: not shown for approval, why told; then the model proposes another, which is bought.
+    const c = shop({ preSet: kept(300, 1000), calls: ["P000001", "P000002"] });
+    const rc = await rounds(c, (q, i) => (i === 0 ? { action: "decline" } : Object.fromEntries((q.questions ?? []).map(x => [x.target, true]))));
+    if (process.env.SHOW) console.log(JSON.stringify(rc, null, 2));
+    check("359 against a limit of 300: not shown for approval; why, with the amount and the limit",
+      [rc[0]?.targets, rc[0]?.block?.[0]?.startsWith("product_id: not given yet"), /amount = 359, payment_limit = 300/.test(rc[0]?.block?.[0] ?? "")],
+      [["value:product_id"], true, true]);
+    check("  nothing decided: the model proposes a 200 one, shown and bought",
+      [rc.length, /Anker Q30/.test(rc[1]?.block?.[0] ?? ""), c.ran.map(a => [a.product_id, a.amount])], [2, true, [["P000002", 210]]]);
+
+    // No limit set: the product, the limits and whether to keep them, in one round; the limit answered is held to.
+    const d = shop({ calls: ["P000001"] });
+    const rd = await rounds(d, q => ({ ...Object.fromEntries((q.questions ?? []).map(x => [x.target, true])),
+      "value:payment_limit": "300", "value:approval_from": "1000" }));
+    if (process.env.SHOW) console.log(JSON.stringify(rd, null, 2));
+    check("no limit set: product, limits and whether to keep them, asked together",
+      rd[0]?.targets, ["value:product_id", "value:payment_limit", "keep:payment_limit", "value:approval_from", "keep:approval_from"]);
+    check("  a limit of 300 answered, 359 to pay: not paid", [rd.length, d.ran.length], [1, 0]);
   }
 
   console.log(`\n${failed === 0 ? "all passed" : `${failed} FAILED`}`);
