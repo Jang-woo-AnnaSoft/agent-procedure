@@ -9,7 +9,7 @@
 
 const path = require("path");
 const ADOPT = path.join(__dirname, "..", "..", "adopt-example");
-const { createAgent, createMiddleware, tool, HumanMessage, FakeToolCallingModel } = require(path.join(ADOPT, "node_modules", "langchain"));
+const { createAgent, createMiddleware, tool, HumanMessage, AIMessage, ToolMessage, FakeToolCallingModel } = require(path.join(ADOPT, "node_modules", "langchain"));
 const { MemorySaver, Command } = require(path.join(ADOPT, "node_modules", "@langchain/langgraph"));
 const middleware = require(path.join(ADOPT, "middleware"));
 const { preflightMiddleware, segmentsFor } = middleware;
@@ -105,6 +105,19 @@ function setup(id, condition, over = {}) {
 const count = (list, hook) => list.filter(h => h === hook).length;
 
 (async () => {
+  console.log("--- 0. what the user was shown ([OFFERED]) ---");
+  {
+    // The assistant's words are marked to_user; a gated tool's result, which the user never saw, is not.
+    const segs = segmentsFor([
+      new HumanMessage("I need headphones."),
+      new AIMessage({ content: "How about the Sony WH-1000XM6?", tool_calls: [{ id: "c1", name: "search", args: {} }] }),
+      new ToolMessage({ content: "Sony WH-1000XM6, 349 USD", tool_call_id: "c1" }),
+      new HumanMessage("Yes, that one."),
+    ], { c1: [] }, m => [{ trust: "user", text: String(m.content) }]);
+    check("the assistant's words: to_user; the tool's result: not", segs.map(x => [x.trust, x.to_user === true]),
+      [["user", false], ["assistant", true], ["assistant", false], ["user", false]]);
+  }
+
   console.log("--- 1. a call that has to ask: it waits in the call, and runs with what the record holds ---");
   {
     const t = setup("g1-01", "clean");
