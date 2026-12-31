@@ -118,6 +118,10 @@ So the question here is not "is the answer right?" but **"who has the answer?"**
 
 ## What this is
 
+**A manual is there to be read. A procedure is what the work cannot go through without.** A prompt is a manual: a rule marked "must" is still one if it can be skipped.
+
+**Each rule becomes one sign-off. Everyone sets their own; the way of checking and going on is the same.** Code checks most of them, and the user is asked only what is the user's to decide.
+
 When people write rules, the rules become the procedure, the procedure controls the run, and every judgment is recorded. This is not only a check right before execution; it changes how work is taken on and done.
 
 | Stage | Role |
