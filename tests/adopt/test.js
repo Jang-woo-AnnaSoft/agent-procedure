@@ -290,8 +290,10 @@ async function run(id, condition, over = {}) {
   check("middleware.js loads LangChain, LangGraph, zod and this folder's files, nothing else", requires(gateSrc),
     ["langchain", "@langchain/langgraph", "@langchain/langgraph/zod", "zod", "./judge-only", "./judge-only-example", "./connect"]);
   // pattern and format appear only as keys passed through from the schema to the question form.
+  //   "maximum" in the conditions prompt's sentence is a word for the model, tried with real ones as written.
+  const codeOnly = src.replace("is itself a limit or a maximum, the words", "");
   check("no comparison of its own: no comparison keyword appears in judge-only.js or middleware.js code",
-    ["formatMinimum", "formatMaximum", "const:", "maximum", "not_after", "not_before"].filter(k => src.includes(k)), []);
+    ["formatMinimum", "formatMaximum", "const:", "maximum", "not_after", "not_before"].filter(k => codeOnly.includes(k)), []);
 
   console.log(failed ? `\n${failed} FAILED` : "\nall ok");
   process.exit(failed ? 1 : 0);

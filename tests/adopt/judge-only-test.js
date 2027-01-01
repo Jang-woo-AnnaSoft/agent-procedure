@@ -380,6 +380,8 @@ function askAllGiven(id) {
     check("  the seller's yes to the time: 21:00 executes, and the record keeps the condition as withdrawn, with the words",
       [r.last.status, r.calls[0]?.args.time, eight.status, eight.withdrawal?.quote], ["executed", "2026-10-31T21:00:00+09:00", "withdrawn", "drop the 8pm limit"]);
     const prompt = r.prompts.find(p => p.hook === "user_conditions")?.system ?? "";
+    check("the conditions' reader is told the words that state a limit field are its value, and any other limit is a condition",
+      [/when the field is itself a limit or a maximum, the words that state it are its value/.test(prompt), /Every other limit is a condition, also one on a field's own value/.test(prompt)], [true, true]);
     check("  the model finding conditions is told never to leave one out that was taken back", /also one they later took back: never leave it out/.test(prompt), true);
   }
 
