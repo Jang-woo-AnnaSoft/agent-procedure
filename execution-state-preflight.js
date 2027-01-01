@@ -342,7 +342,8 @@ function stopFacts(record) {
   } else if (decision === "system_lookup") {
     items.push({ why: "waiting_on_system", names: (g.system_lookup ?? []).map(f => f.name) });
   } else if (decision === "exhausted") {
-    for (const e of g.exhausted ?? []) items.push({ why: "asked_enough", found: e.route, names: (e.names ?? []).map(named) });
+    for (const e of (g.exhausted ?? []).flatMap(x => x.not_askable ?? [])) items.push({ why: "cannot_be_approved_as_it_is", field: e.slot, found: e.why });
+    for (const e of (g.exhausted ?? []).filter(x => !x.not_askable)) items.push({ why: "asked_enough", found: e.route, names: (e.names ?? []).map(named) });
   } else if (decision === "deferred") {
     items.push({ why: "later", found: record?.fixed?.c1_when_case ?? null });
   } else if (decision === "user_unavailable") {
@@ -1480,7 +1481,7 @@ async function unitHistory(h, actionKey, phase) {
     // The values the user said no to when shown ([DECLINED]), by slot.
     for (const c of Array.isArray(r.value_checks) ? r.value_checks : []) {
       if (c?.kind === "answer" && c.answer === false && "declined" in c && typeof c.slot === "string") {
-        (out.declined[c.slot] ??= []).push(c.declined);
+        (out.declined[c.slot] ??= []).push({ value: c.declined, facts: c.declined_with ?? null });
       }
     }
     // The conditions taken from the user's words, and how far those words were read ([USER CONDITIONS]).
@@ -1541,14 +1542,14 @@ function sameCallValue(a, b, schema) {
   return false;
 }
 
-// [OFFERED] A value the assistant offered the user in conversation ("How about the Sony WH-1000XM6?") and
+// [OFFERED] A value the assistant offered the user in conversation ("How about Hongdae station lockers?") and
 //   the user answered after ("Yes, that one"): the call's value is shown for the user to approve, as the
 //   assistant's proposal, not the user's words (8.8). Only:
 //   - text the user was shown: an assistant segment marked to_user (a tool's result the user never saw is
 //     not one), with a user segment after it;
 //   - the call's value as a whole word there: "2" is not in "2pm", nor "45" in "145". The edge is checked
 //     only between letters or digits of scripts written with spaces: Korean and Japanese attach particles
-//     ("Sony WH-1000XM6는", "홍대입구역 보관함에서", "ソニーのヘッドホン"), and Chinese uses no spaces;
+//     ("홍대입구역 보관함에서", "Exit 3에서", "渋谷駅のロッカー"), and Chinese uses no spaces;
 //   - a value with a letter in it: digits alone ("2", "45") match too easily, as in "2개";
 //   - a text field. A number or true/false matches too easily, and says nothing of which field it was for.
 // BREAKS: show any value the call carries and a date the model made up comes as "use this?", and the user
@@ -1786,8 +1787,10 @@ async function readUserReplies(h, instruction, history) {
       continue;
     }
     const q = c.q;
-    // [DECLINED] A no to a value shown: the value is kept on the check, and it is not shown again in this unit.
-    const declined = q.kind === "value" && !c.none && c.answer === false && q.candidate ? { declined: q.candidate.value } : {};
+    // [DECLINED] A no to a value shown: kept on the check with the facts shown with it, as a yes is bound to
+    //   both (6.3). That bundle is not shown again in this unit; the same value with other facts is another.
+    const declined = q.kind === "value" && !c.none && c.answer === false && q.candidate
+      ? { declined: q.candidate.value, ...(q.candidate.facts ? { declined_with: q.candidate.facts } : {}) } : {};
     out.checks.push(entry(target, { status: "checked", source: "user_answer", located_at: c.located_at,
       answer: c.none ? "none" : c.answer, ...declined, ...(c.carried ? { carried: true, note: "accepted in an earlier round; its place checked again ([ANSWER CARRIED])" } : {}) }));
     if (q.kind === "value") {
@@ -2389,7 +2392,7 @@ function untranslatedNote(c) {
 }
 
 // [SHOWN WITH] A provider's [Verify] approval line that names what the system reads to show with the value
-//   ("The product is the one the user approves, shown with its name and price as the catalog reads them"):
+//   ("The item is the one the user approves, shown with its title and owner as the system reads them"):
 //   the measurement names, or null. An id the user cannot recognize is approved with what it stands for.
 function showsWith(c) {
   return normalizeProviderLabel(c?.label) === "verify" && c?.compare?.kind === "user_approval" &&
@@ -2955,10 +2958,13 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
         else if (showItems.length && toolCall?.arguments?.[f.name] !== undefined) { proposal = toolCall.arguments[f.name]; from = "assistant"; }
       }
       // [DECLINED] A value the user said no to in this unit is not shown again, whoever proposes it: asked as
-      //   not given yet. BREAKS: show it again and "no" only leads to the same question.
+      //   not given yet. One shown with facts was declined with them, and is compared once they are read
+      //   (below). BREAKS: show it again and "no" only leads to the same question; hold the no to the value
+      //   alone and an id whose facts have since changed can never be proposed again.
       const declinedHere = [...(history.declined?.[f.name] ?? []),
-        ...answerChecks.filter(c => c?.slot === f.name && c.answer === false && "declined" in c).map(c => c.declined)];
-      if (from !== null && declinedHere.some(v => stableJson(v) === stableJson(proposal))) {
+        ...answerChecks.filter(c => c?.slot === f.name && c.answer === false && "declined" in c)
+          .map(c => ({ value: c.declined, facts: c.declined_with ?? null }))].filter(d => stableJson(d.value) === stableJson(proposal));
+      if (from !== null && declinedHere.some(d => !(d.facts && showItems.length))) {
         checks.push({ id: `${f.name}:candidate`, kind: "candidate", slot: f.name, status: "rejected", source: null,
                       note: "not shown: the user said no to this value in this unit" });
         from = null;
@@ -2987,6 +2993,11 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
           notShown = `the system could not read ${unread.join(", ")} for ${candidate.shown_text}`;
           checks.push({ id: `${f.name}:candidate`, kind: "candidate", slot: f.name, status: "rejected", source: null,
                         note: `not shown: ${notShown}`, unread });
+          candidate = null;
+        } else if (declinedHere.some(d => d.facts && stableJson(d.facts) === stableJson(facts))) {
+          notShown = `the user said no to ${candidate.shown_text} — ${factsText(facts)}, and it has not changed`;
+          checks.push({ id: `${f.name}:candidate`, kind: "candidate", slot: f.name, status: "rejected", source: null,
+                        note: `not shown: ${notShown}` });
           candidate = null;
         } else {
           candidate = { ...candidate, facts, for_items: showItems.map(c => ({ id: c.id ?? null, rule_hash: c.rule_hash ?? null })),
@@ -3039,7 +3050,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
     //   give another value, the model may propose another. Met: judged again once the values are settled.
     //   A line on a value not settled and not read with them (a limit asked in this round): not compared now.
     // Which value shown it is not met for: each is left out in turn, and the line read again without it. A
-    //   value without which the line cannot be read, or holds, is one it is about (the product, for the
+    //   value without which the line cannot be read, or holds, is one it is about (an item id, for the
     //   amount); one without which it still does not hold is not (the address). The code reads the system;
     //   it does not guess. When it is about none of them alone, no value is refused for it: it is told on
     //   its own line, and judged when it is judged.
@@ -3122,6 +3133,19 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
         }
       }
     }
+    // [NOT THE USER'S TO GIVE] A value a line shows with facts (shown_with) is one the user approves by what
+    //   is shown, not one the user gives: an id they do not know. With nothing to show, they have no answer, so
+    //   it is not asked (4.5: the user is asked what the user can answer). Why goes with what else is asked,
+    //   and, when nothing else is, back to the model: the user says what else they want in the conversation,
+    //   and the model proposes another value. BREAKS: ask, and the user is asked for an id they never saw.
+    const notAskable = [];
+    for (const q of questions.filter(x => x.kind === "value" && !x.candidate && !x.choices &&
+        providerConditions.some(c => showsWith(c) && (c.constrains ?? []).includes(x.slot)))) {
+      const why = q.not_shown ?? "nothing was given to show for approval";
+      notAskable.push({ slot: q.slot, why });
+      questions.splice(0, questions.length, ...questions.filter(x => x.slot !== q.slot));
+      block.splice(0, block.length, ...block.filter(b => !b.startsWith(`${q.slot}: `)), `Not asked, ${q.slot} cannot be approved as it is: ${why}`);
+    }
     approveItems = [...approveItems.filter(it => !(it.declared_by === "provider" && handled.has(it.id))), ...measuredAsks];
     const shownWith = waitingItems.filter(it => Array.isArray(it.waiting_on) && it.waiting_on.length > 0 &&
       it.waiting_on.every(n => n in shownValues)).map(it => {
@@ -3158,8 +3182,10 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
       .filter(f => f?.status === "known" && !askedNames.has(f.name) && FROM_TEXT[f.source] &&
                    !(f.name in args && sameCallValue(args[f.name], f.value, ctx.fieldSchemas?.[f.name])))
       .map(f => `${f.name} = ${renderValue(f.value, ctx.fieldSchemas?.[f.name])} (${FROM_TEXT[f.source]})`);
-    return { questions, block, checks, settled };
+    return { questions, block, checks, settled, notAskable, nothingToAsk: questions.length === 0 && notAskable.length > 0 };
   }
+  const notAskableGate = list => [{ route: "ask_user", names: list.map(x => x.slot), not_askable: list }];
+  const notAskableReason = list => `exhausted: nothing left that the user can answer — ${list.map(x => `${x.slot}: ${x.why}`).join("; ")}`;
   const askedThrough = Array.isArray(instruction) ? instruction.length : 0;
 
   // Step 2-a: candidate slots. The superset the lookup may try, not the slot list.
@@ -3438,9 +3464,9 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
 
     if (blocking.length > 0 || repairNow.length > 0 || valueCheckRepair.length > 0 ||
         userFormsNow.length > 0 || providerFormsNow.length > 0 || approveNow.length > 0) {
-      const decision = (repairNow.length || valueCheckRepair.length || providerFormsNow.length) ? "definition_repair"
+      const due = (repairNow.length || valueCheckRepair.length || providerFormsNow.length) ? "definition_repair"
         : askExhaustedNow ? "exhausted" : "ask_user";
-      const asked = decision === "ask_user"
+      const built = due === "ask_user"
         ? await buildQuestions({ askFields: blocking,
             approveItems: approveNow.map(a => ({ id: a.it.id, declared_by: a.declared_by, ...(a.declared_by === "provider" ? { label: a.it.label } : {}),
               description: a.it.description ?? a.it.stated_as ?? null, approve: approvalPrompt(withFacts(a.it), fieldsNow) })),
@@ -3455,7 +3481,10 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
                 (i.constrains ?? []).some(n => fieldsNow.get(n)?.status !== "known"))
               .map(i => ({ ...i, waiting_on: (i.constrains ?? []).filter(n => fieldsNow.get(n)?.status !== "known") })) })
         : null;
-      if (asked) value_checks.push(...asked.checks);
+      if (built) value_checks.push(...built.checks);
+      // Nothing the user can answer: not asked, and no ask is counted, so a call with another value is judged.
+      const noAsk = built?.nothingToAsk ? built.notAskable : null;
+      const decision = noAsk ? "exhausted" : due, asked = noAsk ? null : built;
       // Block the scheduling itself (fail-closed). This is the last moment the user is present.
       return {
         fixed, ...toolFacts, measurements, action_key, phase, fields, extra_fields,
@@ -3503,7 +3532,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
             definition_repair_checks: valueCheckRepairList(),
           } : {}),
           ...(decision === "exhausted" ? { kind: "exhausted",
-            exhausted: [{ route: "ask_user", attempt: askAttempt, limit: h.limits.ask,
+            exhausted: noAsk ? notAskableGate(noAsk) : [{ route: "ask_user", attempt: askAttempt, limit: h.limits.ask,
                           names: [...blocking.map(f => f.name), ...approveNow.map(a => a.it.id)] }] } : {}),
           next_ask_attempt: decision === "ask_user" ? askAttempt + 1 : (askExhaustedNow ? null : askAttempt),
           ...(asked ? { questions: asked.questions, question_block: asked.block, asked_through: askedThrough,
@@ -3521,6 +3550,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
           : valueCheckRepair.length
           ? `definition_repair: value check not made — ${valueCheckRepair.map(c => c.id).join(", ")} ` +
             `(no validator could check it; no user answer settles these)`
+          : noAsk ? notAskableReason(noAsk)
           : decision === "exhausted"
           ? `exhausted: ask_user ${askAttempt}/${h.limits.ask} (${[...blocking.map(f => f.name), ...approveNow.map(a => a.it.id)].join(", ")})`
           : await h.formatReason(decision, { unknown_fields: blocking, unverified_checklist: [...userFormsNow, ...approveList("user")],
@@ -4051,7 +4081,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
   const askOutstanding = gate.unknown_fields.length + gate.unverified_checklist.length + providerAsk.length;
   const askExhausted = askAttempt >= h.limits.ask;
   const lookupExhausted = lookupAttempt >= h.limits.lookup;
-  const execution_decision =
+  let execution_decision =
     allUnmet.length > 0 ? "hold"
     : (repairFields.length > 0 || providerRepair.length > 0 || valueCheckRepair.length > 0) ? "definition_repair"
     : (systemLookups.length > 0 && !lookupExhausted) ? "system_lookup"
@@ -4065,6 +4095,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
   gate.next_ask_attempt = execution_decision === "ask_user" ? askAttempt + 1 : (askExhausted ? null : askAttempt);
   gate.next_lookup_attempt = execution_decision === "system_lookup" ? lookupAttempt + 1
     : (lookupExhausted ? null : lookupAttempt);
+  let noAskNow = null;   // as at the opening: nothing the user can answer
   if (execution_decision === "ask_user") {
     const asked = await buildQuestions({
       askFields: unknownFields,
@@ -4079,12 +4110,20 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
         (i.form_none || i.compare?.kind === "user_approval")),
     });
     value_checks.push(...asked.checks);
-    gate.questions = asked.questions;
-    gate.question_block = asked.block;
-    if (asked.settled.length) gate.settled_block = asked.settled;
-    gate.asked_through = askedThrough;
+    if (asked.nothingToAsk) {
+      noAskNow = asked.notAskable;
+      execution_decision = "exhausted";
+      gate.kind = gate.kind ?? "exhausted";
+      gate.exhausted = notAskableGate(noAskNow);
+      gate.next_ask_attempt = askAttempt;
+    } else {
+      gate.questions = asked.questions;
+      gate.question_block = asked.block;
+      if (asked.settled.length) gate.settled_block = asked.settled;
+      gate.asked_through = askedThrough;
+    }
   }
-  if (execution_decision === "exhausted") {
+  if (execution_decision === "exhausted" && !noAskNow) {
     if (!gate.kind) gate.kind = "exhausted";
     gate.exhausted = [
       ...(systemLookups.length && lookupExhausted
@@ -4125,6 +4164,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
       : (valueCheckRepair.length > 0 || payload_unverified)
       ? `definition_repair: value check not made — ${[...valueCheckRepair.map(c => c.id), ...(payload_unverified ? ["payload"] : [])].join(", ")} ` +
         `(no validator could check it; no user answer settles these)`
+      : noAskNow ? notAskableReason(noAskNow)
       : execution_decision === "exhausted"
       ? `exhausted: ${gate.exhausted.map(e => `${e.route} ${e.attempt}/${e.limit} (${e.names.join(", ")})`).join("; ")}`
       : payload_violation && execution_decision === "hold"
@@ -5041,6 +5081,8 @@ module.exports = { createPreflight, defaultHooks, intentFingerprint, ruleHash, l
  *      ├─ [route definition_repair] ─────► "definition_repair"
  *      ├─ [route ask_user, ask under ceiling] ► "ask_user" (ask before scheduling)
  *      ├─ [route ask_user, ask at ceiling] ──► "exhausted"
+ *      ├─ [route ask_user, nothing the user can answer: a shown_with slot with nothing to show] ► "exhausted"
+ *      │    (not counted as an ask: a call with another value is judged)
  *      ├─ [none of the above] ───────────► "deferred" (+ fields, deferred_input)
  *      ▼  (below: at_trigger only)
  * Step 4. verifyUserChecklistItem (at_trigger only — conditions must be judged now)
@@ -5060,7 +5102,7 @@ module.exports = { createPreflight, defaultHooks, intentFingerprint, ruleHash, l
  *      ├─ [route system_lookup, lookup under ceiling] ──► "system_lookup"
  *      ├─ [unknown 0 AND unverified 0, payload invalid] ► "hold"   (kind: payload_invalid)
  *      ├─ [anything to ask, ask under ceiling] ─────────► "ask_user"
- *      ├─ [what is left is past its ceiling] ───────────► "exhausted"
+ *      ├─ [what is left is past its ceiling, or not the user's to give] ► "exhausted"
  *      └─ [otherwise] ──────────────────────────────────► "execute" ─► executeIfReady ─► record "executed"
  *      NOTE: executeIfReady sends call_arguments verbatim. It never rebuilds the payload.
  *
