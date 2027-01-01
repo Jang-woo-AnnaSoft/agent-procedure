@@ -89,6 +89,8 @@ function segmentsFor(messages, calls, labelMessage) {
 const NOT_ANSWERED = "Not run, and nothing has been sent: the user did not answer. The question stays open; " +
   "if the user still wants this, call the tool again and the system asks again. The user was shown:";
 const NOT_RUN = "Not run. The user was told:";
+const NOT_ASKABLE = "The user is not asked for this value: they approve it by what the system shows for it, and cannot give it. " +
+  "If what it stands for changes, or the user wants another, call the tool again and the system shows it. Why it was not shown:";
 const RAN_WITH = "Note: the system ran this call with the values recorded for it (what the user said or confirmed, " +
   "and the system's own data as read now), not the arguments in your message. Do not issue your original call again. Executed:";
 // At an execution no model is called (spec 3.3, 4.5): the question is the gate's list as code wrote it.
@@ -286,7 +288,10 @@ function preflightMiddleware({ connect = defaultConnect, userId = "user", gated 
       // The call ends without running. That is the executing side's decision, recorded as its own (spec 6.4).
       const notRun = async (record, why, { stop, extra = {}, state = {} } = {}) => {
         if (record?.action_key) await judge.recordResult(record, { executed: false, why, ...extra });
-        return done(reply(`${NOT_RUN}\n${stop.message}`, "error"),
+        // A value the user approves by what is shown, with nothing to show: why, as the record has it, since the
+        //   model is the one that can call with another (the user was not asked).
+        const noAsk = (stop.facts?.items ?? []).filter(i => i.why === "cannot_be_approved_as_it_is").map(i => `- ${i.field}: ${i.found}`);
+        return done(reply([`${NOT_RUN}\n${stop.message}`, ...(noAsk.length ? [NOT_ASKABLE, ...noAsk] : [])].join("\n"), "error"),
           { status: "not_executed", decision: record?.execution_decision ?? null, reason: record?.reason ?? null, why,
             stop: { message: stop.message, facts: stop.facts ?? null } }, state);
       };

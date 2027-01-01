@@ -226,7 +226,8 @@ words. Only a text field, a value with a letter in it, and only as a whole word 
 shown (a Korean or Japanese particle attached after it still counts: "Sony WH-1000XM6는"). A tool's
 result is not marked, and a date or a number only in the call is asked for as before. Without the mark,
 nothing is offered. A value the user says no to is not shown again in that request, whoever proposed it
-(the assistant, a stored value, the last time): it is asked for.
+(the assistant, a stored value, the last time): it is asked for. A value shown with what the system reads
+for it (below) is declined with those facts: once they differ, the same value can be shown again.
 
 **An id the user cannot recognize.** A provider's `[Verify]` line can say what the system reads to show
 with a value: "The product is the one the user approves, shown with its name and price as the catalog
@@ -234,7 +235,10 @@ reads them." Its form is `{ "kind": "user_approval", "shown_with": ["product_nam
 names from your `MEASUREMENTS`. The call's value is then shown with those facts, read with it only to
 show them (they confirm nothing), even when the conversation never had the id, and one yes approves the
 value and the line for that bundle. If one fact cannot be read (an id the catalog does not have), the
-value is not shown for approval, and the user and the model are told what could not be read. When the
+value is not shown for approval. The user is not asked for such a value either, since they do not know the
+id: why it was not shown (not read, over a limit, or the user said no to it) goes back to the model, which
+can call again in the same request with another value, or with the same id once what it stands for has
+changed. If something else is asked in that round, the reason is a line with it. When the
 line is judged, and at each later execution of a delegation, the facts are read again: if one differs,
 the user is asked again, showing what is read now, and with no one to ask it does not run. A line naming
 a fact no measurement reads is put into no form: it goes back to you, and the record keeps the line beside
@@ -250,8 +254,8 @@ your system gives (the amount the payment system reads) is read with the value s
 
 A `[Required]` line in a measured form, on the value shown or on a value read with it ("The amount is not
 over the payment limit"), is read the same way. If it does not hold, the value is not shown for approval,
-and the user and the model are told why, with the amounts. Nothing is decided by that reading: the user
-may give another value, the model may propose another. A line on a value still being asked (a limit not
+and why is told, with the amounts, in the same way. Nothing is decided by that reading: the user
+may say another in the conversation, the model may propose another. A line on a value still being asked (a limit not
 set yet) is compared once it is set.
 
 **Keys.** Keys and addresses come from environment variables only. Never write them into these
