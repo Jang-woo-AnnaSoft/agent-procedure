@@ -1805,11 +1805,10 @@ async function readUserReplies(h, instruction, history) {
         out.userAnswers[q.slot] = q.candidate.value;
         out.valueApprovals[q.slot] = { answer: true, shown, located_at: c.located_at,
                                        shown_from: q.candidate.from ?? null };
-        // [SHOWN WITH] One yes for the value and the facts shown with it: the lines that show them are approved
-        //   for that bundle (6.3), not asked again.
-        for (const it of Array.isArray(q.candidate.for_items) ? q.candidate.for_items : []) {
-          if (typeof it?.id === "string") out.checklistAnswers[it.id] = { answer: true, shown: it.shown ?? shown, rule_hash: it.rule_hash ?? null, located_at: c.located_at };
-        }
+        // [SHOWN WITH] One yes for the value and the facts shown with it (3.3): the line that shows them is
+        //   approved for that bundle (6.3), not asked again. That line alone: another is another question.
+        const it = q.candidate.for_item;
+        if (typeof it?.id === "string") out.checklistAnswers[it.id] = { answer: true, shown, rule_hash: it.rule_hash ?? null, located_at: c.located_at };
       }
     } else if (q.kind === "approve" && c.answer === "prefer") {
       out.checklistAnswers[q.id] = { prefer: true, rule_hash: q.rule_hash ?? null, located_at: c.located_at };
@@ -2393,7 +2392,8 @@ function untranslatedNote(c) {
 
 // [SHOWN WITH] A provider's [Verify] approval line that names what the system reads to show with the value
 //   ("The item is the one the user approves, shown with its title and owner as the system reads them"):
-//   the measurement names, or null. An id the user cannot recognize is approved with what it stands for.
+//   the measurement names, or null. The user calls the thing by a name, the tool takes an id: the two are
+//   approved as one bundle, the name being what the system reads for the id (spec 3.3).
 function showsWith(c) {
   return normalizeProviderLabel(c?.label) === "verify" && c?.compare?.kind === "user_approval" &&
     Array.isArray(c.compare.shown_with) && c.compare.shown_with.length > 0 ? c.compare.shown_with : null;
@@ -2916,6 +2916,20 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
                 measure: name => measureNow(name, settledValues),
                 mcpTool };
 
+  const readable = m => m && !m[LOOKUP_HOOK_FAILED] && noneReport(m) === null && m.valid === true;
+  // The values to read with: the settled ones, the given shown ones, and what the system gives read with them.
+  const readingWith = async (shown, values) => {
+    const display = {};
+    for (const f of values) {
+      if (!f || f.status === "known" || f.name in shown) continue;
+      const r = sourceRules.get(f.name);
+      if (!r || r.sources.size === 0 || ![...r.sources].every(x => SYSTEM_SOURCES.has(x))) continue;
+      const m = await measureNow(f.name, { ...settledValues, ...shown }, { forDisplay: true });
+      if (readable(m)) display[f.name] = m.value;
+    }
+    return { display, all: { ...settledValues, ...shown, ...display } };
+  };
+
   // [QUESTIONS] What the model is given to ask the user, when the decision is ask_user.
   async function buildQuestions({ askFields, approveItems, formItems, withdrawItems = [], values = [], waitingItems = [] }) {
     // [WITHDRAW ALONE] A condition the user's later words may take back is asked on its own, before
@@ -2953,7 +2967,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
                         note: `proposeValue failed: ${failure}` });
         } else if (p && typeof p === "object" && "value" in p) { proposal = p.value; from = "model"; }
         else if (offeredToUser(toolCall?.arguments?.[f.name], schema, instruction)) { proposal = toolCall.arguments[f.name]; from = "assistant"; }
-        // [SHOWN WITH] A slot a line shows with what the system reads: the call's value is shown, with those
+        // [SHOWN WITH] A slot a line shows with what the system reads (3.3): the call's value is shown, with those
         //   facts, even when the conversation never had it (an id): what the user approves is the system's.
         else if (showItems.length && toolCall?.arguments?.[f.name] !== undefined) { proposal = toolCall.arguments[f.name]; from = "assistant"; }
       }
@@ -2970,12 +2984,16 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
         from = null;
       }
       let candidate = null;
+      // An id written from what the user called it (3.3) is not what the user said: marked so, unless the user
+      //   typed it. Only on a slot a line shows with facts: a date read from "this Saturday" is the user's.
+      const notSaid = from === "model" && showItems.length > 0 && !(Array.isArray(instruction) ? instruction : [])
+        .some(x => x?.trust === "user" && typeof x.text === "string" && wholeIn(x.text.toLowerCase(), String(proposal).toLowerCase()));
       if (from !== null) {
         const v = schema === undefined || schema === null ? null
           : await safeHook(h.validateFieldSchema, [proposal, schema, ctx, f.name], e => ({ unverified: e?.message ?? String(e) }));
         if (v === null || v === undefined) {
           candidate = { value: proposal, from, shown_text: renderValue(proposal, schema),
-                        ...(FROM_TEXT[from] ? { from_text: FROM_TEXT[from] } : {}) };
+                        ...(notSaid ? { from_text: FROM_TEXT.assistant } : FROM_TEXT[from] ? { from_text: FROM_TEXT[from] } : {}) };
           checks.push({ id: `${f.name}:candidate`, kind: "candidate", slot: f.name, status: "checked",
                         source: from === "prior_state" ? "prior_state" : null, note: "shown to the user to approve" });
         } else {
@@ -2984,11 +3002,12 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
               : `not shown: its format could not be checked (${v?.unverified ?? "unreadable reply"})` });
         }
       }
-      // [SHOWN WITH] The facts the lines name, read with the candidate only to show them. One not read: the
+      // [SHOWN WITH] The facts the lines name (3.3), read with the candidate only to show them. One not read: the
       //   value is not shown for approval, and the user and the model are told what could not be read.
       if (candidate && showItems.length) {
         const names = [...new Set(showItems.flatMap(c => showsWith(c)))];
-        const { facts, unread } = await readShown(names, { ...settledValues, [f.name]: candidate.value }, { forDisplay: true });
+        const { facts: read, unread } = await readShown(names, { ...settledValues, [f.name]: candidate.value }, { forDisplay: true });
+        const facts = Object.fromEntries(Object.entries(read).filter(([n]) => showsWith(showItems[0]).includes(n)));
         if (unread.length) {
           notShown = `the system could not read ${unread.join(", ")} for ${candidate.shown_text}`;
           checks.push({ id: `${f.name}:candidate`, kind: "candidate", slot: f.name, status: "rejected", source: null,
@@ -3000,7 +3019,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
                         note: `not shown: ${notShown}` });
           candidate = null;
         } else {
-          candidate = { ...candidate, facts, for_items: showItems.map(c => ({ id: c.id ?? null, rule_hash: c.rule_hash ?? null })),
+          candidate = { ...candidate, facts, for_item: { id: showItems[0].id ?? null, rule_hash: showItems[0].rule_hash ?? null },
                         shown_text: `${candidate.shown_text} — ${factsText(facts)}` };
         }
       }
@@ -3021,28 +3040,16 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
     const valuesByName = new Map(values.map(f => [f?.name, f]));
     // [ONE ROUND] A provider's [Verify] line compared in a measured form, read now with the values shown for
     //   approval (only to show it, 5.2). Fits: nothing to ask. Does not fit: asked in this round, not the
-    //   next. The same measurement as a fact shown with a value, with the same reading: that value's yes
-    //   approves it too, for the reading shown. Another measurement: its own question, side by side, each
-    //   answered on its own. Not readable with them: asked later, as before.
+    //   next, as its own question beside the value, also when the value is shown with the same measurement:
+    //   one yes is for one line. So is a second line that shows something with the same value. Not readable
+    //   with them: asked later, as before.
     const handled = new Set(), measuredAsks = [];
     // [READ WITH THE CANDIDATE] A value only the system gives (a [Required] value_source: the amount the
     //   payment system reads), not settled because it depends on a value still shown for approval: read
-    //   with that value, only to show it and to read the lines on it in this round. It confirms nothing.
-    const readable = m => m && !m[LOOKUP_HOOK_FAILED] && noneReport(m) === null && m.valid === true;
-    // The values to read with: the settled ones, the given shown ones, and what the system gives read with them.
-    const readingWith = async shown => {
-      const display = {};
-      for (const f of values) {
-        if (!f || f.status === "known" || f.name in shown) continue;
-        const r = sourceRules.get(f.name);
-        if (!r || r.sources.size === 0 || ![...r.sources].every(x => SYSTEM_SOURCES.has(x))) continue;
-        const m = await measureNow(f.name, { ...settledValues, ...shown }, { forDisplay: true });
-        if (readable(m)) display[f.name] = m.value;
-      }
-      return { display, all: { ...settledValues, ...shown, ...display } };
-    };
+    //   with that value (readingWith), only to show it and to read the lines on it in this round. It
+    //   confirms nothing.
     let { display: displayValues, all: readWith } = Object.keys(shownValues).length > 0
-      ? await readingWith(shownValues) : { display: {}, all: { ...settledValues } };
+      ? await readingWith(shownValues, values) : { display: {}, all: { ...settledValues } };
     // [REQUIRED WITH THE CANDIDATE] A provider's [Required] line in a measured form, read with the values
     //   shown. Not met: those values are not shown for approval, and the user and the model are told why,
     //   with the values the line is on (where a value could not be read, the same place says so). Nothing is
@@ -3082,7 +3089,7 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
         for (const q of questions) {
           if (q.kind !== "value" || !q.candidate) continue;
           const others = Object.fromEntries(Object.entries(shownValues).filter(([k]) => k !== q.slot));
-          if (!(await unmetWith(c, name, (await readingWith(others)).all))) about.push(q);
+          if (!(await unmetWith(c, name, (await readingWith(others, values)).all))) about.push(q);
         }
         if (about.length === 0) {
           block.push(`Not met with the values shown, for none of them alone: ${why}`);
@@ -3101,10 +3108,20 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
           delete q.candidate;
         }
         // The values still shown are read again without those refused.
-        ({ display: displayValues, all: readWith } = await readingWith(shownValues));
+        ({ display: displayValues, all: readWith } = await readingWith(shownValues, values));
       }
     }
     if (Object.keys(shownValues).length > 0) {
+      const withValue = new Set(questions.map(q => q.candidate?.for_item?.id).filter(Boolean));
+      for (const c of providerConditions.filter(c => showsWith(c) && !withValue.has(c.id))) {
+        const on = c.constrains ?? [];
+        if (!on.some(n => n in shownValues) || !on.every(n => n in readWith)) continue;
+        const { facts, unread } = await readShown(showsWith(c), readWith, { forDisplay: true });
+        if (unread.length) continue;
+        handled.add(c.id);
+        measuredAsks.push({ id: c.id, declared_by: "provider", label: c.label ?? null, description: c.description ?? null,
+                            approve: { rule_hash: c.rule_hash ?? null, shown: { ...Object.fromEntries(on.map(n => [n, readWith[n]])), ...facts } } });
+      }
       for (const c of providerConditions) {
         if (normalizeProviderLabel(c?.label) !== "verify" || c.compare?.source !== "measured_data" || typeof c.compare.measure !== "string") continue;
         // A line on a value not settled and not read with the candidate (a limit asked in this round): not
@@ -3121,20 +3138,12 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
         handled.add(c.id);
         // The values the line is on go with the reading: a comparison's yes or no alone does not say how much.
         const on = Object.fromEntries((c.constrains ?? []).filter(n => n in readWith).map(n => [n, readWith[n]]));
-        const withIt = questions.find(q => q.kind === "value" && q.candidate?.facts && name in q.candidate.facts &&
-          stableJson(q.candidate.facts[name]) === stableJson(m.value));
-        if (withIt) {
-          withIt.candidate.for_items = [...(withIt.candidate.for_items ?? []), { id: c.id ?? null, rule_hash: c.rule_hash ?? null, shown: { ...on, [key]: m.value } }];
-          const at = block.findIndex(b => b.startsWith(`${withIt.slot} = `));
-          if (at >= 0) block[at] = `${block[at]} — also: ${c.description ?? c.id}`;
-        } else {
-          measuredAsks.push({ id: c.id, declared_by: "provider", label: c.label ?? null, description: c.description ?? null,
-                              approve: { rule_hash: c.rule_hash ?? null, shown: { ...on, [key]: m.value } } });
-        }
+        measuredAsks.push({ id: c.id, declared_by: "provider", label: c.label ?? null, description: c.description ?? null,
+                            approve: { rule_hash: c.rule_hash ?? null, shown: { ...on, [key]: m.value } } });
       }
     }
     // [NOT THE USER'S TO GIVE] A value a line shows with facts (shown_with) is one the user approves by what
-    //   is shown, not one the user gives: an id they do not know. With nothing to show, they have no answer, so
+    //   is shown (3.3), not one the user gives: an id they do not know. With nothing to show, they have no answer, so
     //   it is not asked (4.5: the user is asked what the user can answer). Why goes with what else is asked,
     //   and, when nothing else is, back to the model: the user says what else they want in the conversation,
     //   and the model proposes another value. BREAKS: ask, and the user is asked for an id they never saw.
@@ -3391,6 +3400,20 @@ async function runPreflightInner(h, { userId, instruction, toolCall, mcpTool: mc
     //   compared with the reading at the execution.
     const measuredAnswered = providerConditions.filter(c => normalizeProviderLabel(c?.label) === "verify" &&
       c.compare?.source === "measured_data" && checklistAnswers?.[c.id] !== undefined);
+    // A no is for the reading shown, as a yes is (6.3): once it reads differently, the line is compared again as
+    //   if not answered. A no given now, in no earlier record, ends this call whatever it reads.
+    const saidBefore = c => { const was = history.answers?.get(`approve:${c.id}`);
+      return was?.answer === false && was.located_at?.segment_index === checklistAnswers[c.id].located_at?.segment_index; };
+    for (const c of measuredAnswered.filter(c => checklistAnswers[c.id]?.answer === false && saidBefore(c))) {
+      const { all } = await readingWith({}, [...fieldsNow.values()]);
+      const m = await measureNow(c.compare.measure, all, { forDisplay: true });
+      if (!readable(m)) continue;
+      const on = Object.fromEntries((c.constrains ?? []).filter(n => n in all).map(n => [n, all[n]]));
+      const held = approvedMeasurement(checklistAnswers[c.id], { ...on, [measuredShownKey(c, c.compare.measure)]: m.value });
+      if (held.ok) continue;
+      voidedApprovals.push({ id: c.id, why: held.why });
+      measuredAnswered.splice(measuredAnswered.indexOf(c), 1);
+    }
     const approvalsNow = [
       ...userApprovals.map(it => ({ it, declared_by: "user" })),
       ...providerApprovals.filter(it => !unreadNow.some(u => u.it === it)).map(it => ({ it, declared_by: "provider" })),
