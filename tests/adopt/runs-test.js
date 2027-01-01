@@ -91,7 +91,8 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
     middleware: [preflightMiddleware({ connect, labelMessage: (msg, i) => [{ trust: "user", text: i === before.length ? text : String(msg.content) }], userChecklist })] });
   const config = { configurable: { thread_id: `r${++thread}` } };
   const waiting = async () => (await agent.graph.getState(config)).tasks.flatMap(x => x.interrupts ?? []).map(x => x.value);
-  return { ran, waiting, start: () => agent.invoke({ messages: [...before, new HumanMessage(text)] }, config),
+  const results = async () => (await agent.graph.getState(config)).values.messages.filter(m => m.name === def.name).map(m => String(m.content));
+  return { ran, waiting, results, start: () => agent.invoke({ messages: [...before, new HumanMessage(text)] }, config),
            resume: value => agent.invoke(new Command({ resume: value }), config) };
 }
 
@@ -337,27 +338,26 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
     console.log("\n--- 7. the [Required] limit read with the product shown ---");
     // Over the limit: not shown for approval, why told; then the model proposes another, which is bought.
     const c = shop({ preSet: kept(300, 1000), calls: ["P000001", "P000002"] });
-    const rc = await rounds(c, (q, i) => (i === 0 ? { action: "decline" } : Object.fromEntries((q.questions ?? []).map(x => [x.target, true]))));
+    const rc = await rounds(c);
     if (process.env.SHOW) console.log(JSON.stringify(rc, null, 2));
-    check("359 against a limit of 300: not shown for approval; why, with the amount and the limit",
-      [rc[0]?.targets, rc[0]?.block?.[0]?.startsWith("product_id: not given yet"), /amount = 359, payment_limit = 300/.test(rc[0]?.block?.[0] ?? "")],
-      [["value:product_id"], true, true]);
+    const told = (await c.results())[0] ?? "";
+    check("359 against a limit of 300: the user is asked nothing; the model is told why, with the amount and the limit",
+      [rc.some(r => /P000001/.test(r.block.join())), /^Not run\./.test(told), /product_id: .*amount = 359, payment_limit = 300/.test(told)], [false, true, true]);
     check("  nothing decided: the model proposes a 200 one, shown and bought",
-      [rc.length, /Anker Q30/.test(rc[1]?.block?.[0] ?? ""), c.ran.map(a => [a.product_id, a.amount])], [2, true, [["P000002", 210]]]);
+      [rc.length, /Anker Q30/.test(rc[0]?.block?.[0] ?? ""), c.ran.map(a => [a.product_id, a.amount])], [1, true, [["P000002", 210]]]);
 
     // The product and an address offered together, over the limit: only the product is refused for it.
     const e = shop({ preSet: kept(300, 1000), calls: ["P000001", "P000002"], address: "12 Mapo-daero" });
-    // The user approves the address, gives no product, and the model proposes another one.
-    const re = await rounds(e, (q, i) => (i === 0 ? Object.fromEntries((q.questions ?? []).filter(x => x.target === "value:address").map(x => [x.target, true]))
-      : i === 1 ? { action: "decline" } : Object.fromEntries((q.questions ?? []).map(x => [x.target, true]))));
+    // The user approves the address; only the product is left, which is not the user's to give.
+    const re = await rounds(e);
     if (process.env.SHOW) console.log(JSON.stringify(re, null, 2));
-    check("  with an address offered too: the product refused, why told; the address shown for approval",
-      [re[0]?.block?.some(b => b.startsWith("product_id: not given yet") && /payment_limit = 300/.test(b)),
-       re[0]?.block?.some(b => /^address = "12 Mapo-daero" \(proposed by the assistant/.test(b)),
-       re[0]?.block?.some(b => /^address: not given yet/.test(b))], [true, true, false]);
+    check("  with an address offered too: only the address asked; why the product is not, on its own line",
+      [re[0]?.targets, re[0]?.block?.some(b => /^address = "12 Mapo-daero" \(proposed by the assistant/.test(b)),
+       re[0]?.block?.some(b => b.startsWith("Not asked, product_id cannot be approved as it is:") && /payment_limit = 300/.test(b))],
+      [["value:address"], true, true]);
     check("    the address approved; the next product shown on its own and bought, with that address",
-      [re.length, re[2]?.targets, /Anker Q30/.test(re[2]?.block?.[0] ?? ""), e.ran.map(a => [a.product_id, a.address])],
-      [3, ["value:product_id"], true, [["P000002", "12 Mapo-daero"]]]);
+      [re.length, re[1]?.targets, /Anker Q30/.test(re[1]?.block?.[0] ?? ""), e.ran.map(a => [a.product_id, a.address])],
+      [2, ["value:product_id"], true, [["P000002", "12 Mapo-daero"]]]);
 
     // Over the limit by either alone (349 for the product, 359 once the address is known, the limit 300):
     //   leaving out one still leaves it over, so neither is refused for it; it is told on its own line.
