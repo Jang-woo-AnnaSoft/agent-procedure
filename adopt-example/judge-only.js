@@ -512,6 +512,9 @@ function createHooks({ model = "model", ask, runId = "run", unitKey = null, mete
         "A value they gave is not a condition: words that give a field its value (a time, a place, a way to " +
         "reach someone) are values. \"At 2pm this Saturday at the station lockers\" sets no condition; " +
         "\"nothing after 8pm\" and \"public places only\" do: they limit which values are acceptable. " +
+        "One case is not a condition: when the field is itself a limit or a maximum, the words that state it " +
+        "are its value (\"my limit is 20 pages\", for the field page_limit). Every other limit is a condition, " +
+        "also one on a field's own value (\"before noon\", for the field time) and one said beside a value. " +
         "Quote their own words exactly, from segments with \"trust\": " +
         "\"user\" only. Report every condition the user set, also one they later took back: never leave it " +
         "out. For one taken back, also quote the user's words that take it back, in withdrawn_by. " +
