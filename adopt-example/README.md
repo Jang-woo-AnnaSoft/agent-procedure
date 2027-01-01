@@ -229,28 +229,39 @@ nothing is offered. A value the user says no to is not shown again in that reque
 (the assistant, a stored value, the last time): it is asked for. A value shown with what the system reads
 for it (below) is declined with those facts: once they differ, the same value can be shown again.
 
-**An id the user cannot recognize.** A provider's `[Verify]` line can say what the system reads to show
-with a value: "The product is the one the user approves, shown with its name and price as the catalog
-reads them." Its form is `{ "kind": "user_approval", "shown_with": ["product_name", "product_price"] }`,
-names from your `MEASUREMENTS`. The call's value is then shown with those facts, read with it only to
-show them (they confirm nothing), even when the conversation never had the id, and one yes approves the
-value and the line for that bundle. If one fact cannot be read (an id the catalog does not have), the
-value is not shown for approval. The user is not asked for such a value either, since they do not know the
-id: why it was not shown (not read, over a limit, or the user said no to it) goes back to the model, which
-can call again in the same request with another value, or with the same id once what it stands for has
-changed. If something else is asked in that round, the reason is a line with it. When the
-line is judged, and at each later execution of a delegation, the facts are read again: if one differs,
-the user is asked again, showing what is read now, and with no one to ask it does not run. A line naming
-a fact no measurement reads is put into no form: it goes back to you, and the record keeps the line beside
-the measurements your system reads, so you can see what is missing. A form that names a fact no
-measurement reads is refused the same way, with that name.
+**An id the user cannot recognize.** The user said "the living room light"; the model sent a device id.
+What is judged is whether the two are the same thing (spec 3.3). The name alone does not settle the id,
+since it was the model that joined them: the system shows what it reads for that id, as much as tells it
+apart from the others, and the user approves it. The provider's line says what to show:
+
+```
+[Verify] The device is the one the user approves, shown with its name and room as the system reads them.
+```
+
+Its form is `{ "kind": "user_approval", "shown_with": ["device_name", "device_room"] }`, names from your
+`MEASUREMENTS`. A product, a person or a file is the same.
+
+The call's value is then shown with those facts, read with it only to show them (they confirm nothing),
+even when the conversation never had the id, and one yes approves the value and that line for that
+bundle. If one fact cannot be read (an id the system does not have), the value is not shown for
+approval. When a field takes several ids, the measurement returns nothing (`undefined`, not read) if
+even one of them cannot be read, not a list with that one missing or empty. The user is not asked for
+such a value either, since they do not know the id: why it was not shown (not read, over a limit, or the
+user said no to it) goes back to the model, which can call again in the same request with another value,
+or with the same id once what it stands for has changed. If something else is asked in that round, the
+reason is a line with it. When the line is judged, and at each later execution of a delegation, the
+facts are read again: if one differs, the user is asked again, showing what is read now, and with no one
+to ask it does not run. A line naming a fact no measurement reads is put into no form: it goes back to
+you, and the record keeps the line beside the measurements your system reads, so you can see what is
+missing. A form that names a fact no measurement reads is refused the same way, with that name.
 
 A `[Verify]` line compared in a measured form ("If the price is 300 USD or more, the user approves it
-first") is read in the same round, with the value shown, so the user is not asked twice. On the same
-measurement as a fact shown, the same yes approves it, for the reading shown. On another measurement (the
-charge, with shipping), it is asked beside the value and answered on its own. Only when it cannot be read
-with the value shown is it asked later. Either way it is read again when it is judged. A value only
-your system gives (the amount the payment system reads) is read with the value shown too, for this.
+first") is read in the same round, with the value shown, so the user is not asked in two rounds. It is
+asked beside the value and answered on its own, also when the same measurement is a fact shown with the
+value: one yes is for one line. Only when it cannot be read with the value shown is it asked later.
+Either way it is read again when it is judged. A no is for the reading shown, too: when the tool is
+called again in the same request and it reads differently, the line is compared again. A value only your
+system gives (the amount the payment system reads) is read with the value shown too, for this.
 
 A `[Required]` line in a measured form, on the value shown or on a value read with it ("The amount is not
 over the payment limit"), is read the same way. If it does not hold, the value is not shown for approval,
