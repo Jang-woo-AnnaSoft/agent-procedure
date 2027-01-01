@@ -13,7 +13,7 @@
  *      price, as the assistant's proposal; read only to show it; one question, not two
  *   2. the user's yes: runs; the line is approved for that bundle
  *   3. the assistant said A and called with B's id: B's name, as the catalog reads it, is shown
- *   4. an id the catalog cannot read: not shown for approval; the user and the model are told what could not be read
+ *   4. an id the catalog cannot read: not shown, and not asked for; the reason says what could not be read
  *   5. approved, then the name reads differently: asked again, showing what is read now
  *   6. a slot with no such line: as before (the id, not in the conversation, is not given yet)
  *   7. a delegation: approved when it opened; at a later execution the price reads differently and no one
@@ -129,10 +129,12 @@ async function rounds(cat, instruction, id, { lines, between } = {}) {
   await attempt("unread", async () => {
     const { first } = await rounds(catalog(), said("How about these?"), "P999999");
     const q = question(first) ?? {};
-    check("not shown for approval; told what could not be read",
-      [q.candidate ?? null, /could not read product_name, product_price for "P999999"/.test(q.not_shown ?? "")], [null, true]);
-    check("  the model is told too (question block), and the record keeps which facts",
-      [(first.gate?.question_block ?? []).some(b => /could not read product_name, product_price for "P999999"/.test(b)),
+    const why = (first.gate?.exhausted ?? [])[0]?.not_askable?.[0] ?? {};
+    check("not shown, and not asked: the user does not know the id; told what could not be read",
+      [first.execution_decision, targets(first), why.slot, /could not read product_name, product_price for "P999999"/.test(why.why ?? "")],
+      ["exhausted", [], "product_id", true]);
+    check("  the reason says so, and the record keeps which facts",
+      [/could not read product_name, product_price for "P999999"/.test(first.reason ?? ""),
        (first.value_checks ?? []).find(c => c.id === "product_id:candidate" && c.status === "rejected")?.unread], [true, ["product_name", "product_price"]]);
   });
 
