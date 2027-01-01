@@ -12,4 +12,4 @@ cd tests
 npm run check        # every check, no API calls; installs adopt-example's packages first
 ```
 
-Until November 2026 these were `hooks-example/` and `provider-checklist-example/`, with an earlier flow in `adopt-example/gate.js`. That state is at commit [`b73cf09`](https://github.com/Jang-woo-AnnaSoft/execution-state-preflight/tree/b73cf09).
+Until November 2026 these were `hooks-example/` and `provider-checklist-example/`, with an earlier flow in `adopt-example/gate.js`. That state is at commit [`b73cf09`](https://github.com/Jang-woo-AnnaSoft/agent-procedure/tree/b73cf09).
