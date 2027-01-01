@@ -16,6 +16,10 @@
  *   8. refused: the same id is proposed again once its facts differ, and not while they are the same
  *   9. a provider's line does not hold for it: the user is not asked, the model is told why and can propose again
  *  10. approved, the facts differ at the run, refused: proposed again once they differ
+ * An id the model sent for what the user called by name (spec 3.3), a device's, shown with its name and room:
+ *  11. one yes is for one line: a line on the same measurement is asked beside it, on its own
+ *  12. a no to a line is for the reading shown: once it differs, the line is compared again at the next call
+ *  13. an id the gate's model wrote from the name is shown as not said by the user; a time read from words is not
  *
  * The gate does not know what the model does between two calls: the facts are what the system reads at each.
  */
@@ -254,6 +258,68 @@ const preflightUser = words => humanMessage([{ trust: "user", text: words }]);
     const r = await report({ limit: 50, pages: [12, 14], rise: 40, answer: yesNo(p => p < 20) });
     check("yes at 12, 40 at the run: asked again, refused; called again at 14: shown, approved, runs",
       [r.asked.map(a => a.block.join().match(/report_pages = (\d+)/)?.[1]), r.ran.map(a => a.pages)], [["12", "40", "14"], [14]]);
+  }
+
+  // ── a device the user calls by name ──
+  const DEVICE = "The device is the one the user approves, shown with its name and room as the system reads them.";
+  const WITH_POWER = "The device is the one the user approves, shown with its name and power as the system reads them.";
+  const BATTERY = "The device is approved by the user, shown with its battery as the system reads it.";
+  const POWER = "If the power is 1000 W or more, as the system reads it, the user approves it first.";
+  const shownWithForm = names => ({ compare: { kind: "user_approval", shown_with: names }, constrains: ["device_id"] });
+  const NAMES = ["device_name", "device_room", "device_power", "device_battery"];
+  // power: what the system reads at each call; moves: what it reads once the first answer is given.
+  const device = ({ lines, power = [1500], moves, reads = /(?!)/, answer, says = ["Turn on the living room heater."], ...o }) => {
+    let now = power[0];
+    return talk({ def: { name: "turn_on", description: "Turns a device on.",
+        inputSchema: { type: "object", properties: { device_id: { type: "string", pattern: "^D\\d{6}$" } }, required: ["device_id"] },
+        checklist: [{ document: "turn_on.md", text: lines.map(l => `[Verify] ${l}\n`).join("") }] },
+      ask: stand_in({ act: /turn on/i, reads: { device_id: reads }, means: { "living room heater": "D000001" },
+        forms: { [DEVICE]: shownWithForm(["device_name", "device_room"]), [WITH_POWER]: shownWithForm(["device_name", "device_power"]), [BATTERY]: shownWithForm(["device_battery"]),
+          [POWER]: { compare: { source: "measured_data", measure: "device_power", schema: { type: "number", exclusiveMaximum: 1000 } }, constrains: ["device_id"] } } }),
+      says, calls: [power.map(() => ({ device_id: "D000001" }))], measurements: NAMES,
+      measure: async (name, { values: v = {} } = {}) => (v.device_id !== "D000001" || !NAMES.includes(name) ? { valid: false }
+        : { valid: true, value: { device_name: "heater", device_room: "living room", device_power: now, device_battery: 80 }[name] }),
+      onCall: n => { now = power[n] ?? now; },
+      answer: (q, n) => { const a = answer(q, n); if (moves !== undefined && n === 0) now = moves; return a; }, ...o });
+  };
+  const kinds = r => r.asked.map(a => a.targets.map(t => (t.startsWith("value:") ? t : "line")));
+  const say = f => q => Object.fromEntries((q.questions ?? []).map(x => [x.target, f(x)]));
+
+  console.log("\n--- 11. one yes, one line ---");
+  {
+    const r = await device({ lines: [WITH_POWER, POWER], answer: say(() => true) });
+    check("the power is shown with the device, and a line is on the power: asked beside it in the same round; two yeses, runs",
+      [kinds(r), r.ran.length], [[["value:device_id", "line"]], 1]);
+    const n = await device({ lines: [WITH_POWER, POWER], answer: say(x => x.kind === "value") });
+    check("  yes to the device, no to the power: not run", [n.ran.length, n.asked.length], [0, 1]);
+    const b = await device({ lines: [DEVICE, BATTERY], answer: say(() => true) });
+    check("  two lines that show something with the same id: each its own question, in the same round; runs",
+      [kinds(b), b.asked[0]?.block?.map(x => /battery/.test(x)), b.ran.length], [[["value:device_id", "line"]], [false, true], 1]);
+  }
+
+  console.log("\n--- 12. a no to a line, for the reading shown ---");
+  {
+    const no = say(x => x.kind === "value");
+    const r = await device({ lines: [DEVICE, POWER], power: [1500, 800], answer: no });
+    check("no at 1500; called again at 800, which the line lets through: not asked again, runs",
+      [kinds(r), r.ran.length], [[["value:device_id", "line"]], 1]);
+    const up = await device({ lines: [DEVICE, POWER], power: [1500, 1200], answer: (q, n) => (n === 0 ? no(q) : say(() => true)(q)) });
+    check("  called again at 1200, still over: asked for 1200; yes, runs",
+      [kinds(up), /1200/.test(up.asked[1]?.block?.join()), up.ran.length], [[["value:device_id", "line"], ["line"]], true, 1]);
+    const same = await device({ lines: [DEVICE, POWER], power: [1500, 1500], answer: no });
+    check("  called again at 1500: the no still holds, nothing is asked", [same.asked.length, same.ran.length], [1, 0]);
+    const at = await device({ lines: [DEVICE, POWER], power: [1500], moves: 800, answer: no });
+    check("  it reads 800 right after the no: that call still does not run", [at.asked.length, at.ran.length], [1, 0]);
+  }
+
+  console.log("\n--- 13. an id written from a name ---");
+  {
+    const mark = "(proposed by the assistant, not said by you)";
+    const r = await device({ lines: [DEVICE], reads: /living room heater/, answer: say(() => true) });
+    check("the gate's model wrote the id from the name: shown as not said by the user; runs",
+      [r.asked[0]?.block?.[0]?.endsWith(mark), r.ran.length], [true, 1]);
+    const t = await pickup({ says: ["Set up a pickup at 2pm Saturday, Hongdae station."], calls: [[at(SAT2, "Hongdae station")]], answer: () => typed("Yes.") });
+    check("  a time read from the user's words: no such mark", t.asked[0]?.block?.[0]?.includes(mark), false);
   }
 
   console.log(`\n${failed === 0 ? "all passed" : `${failed} FAILED`}`);

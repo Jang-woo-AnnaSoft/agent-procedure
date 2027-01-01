@@ -14,8 +14,8 @@
  *      and outside it is asked
  *   4. an id shown with what the system reads ([SHOWN WITH]): the assistant offered product A and called with
  *      B's id; the user is shown B's name and price as the catalog reads them, and approves what will run
- *   5. one round ([ONE ROUND]): a price line on the same measurement is approved by the same yes; a charge
- *      line on another measurement is asked side by side, in the same round
+ *   5. one round ([ONE ROUND]): a price line on the same measurement as a fact shown, and a charge line on
+ *      another, are each asked beside the product, in the same round
  *   6. the card payment's six lines (README) with the shop line, in one tool: the amount the payment system
  *      reads is read with the product shown ([READ WITH THE CANDIDATE]); approval from a set amount is asked
  *      in the same round, with the amount; a change after the yes is asked again
@@ -245,9 +245,9 @@ function flow({ def, text, ask, measure, measurements = [], toolCalls, userCheck
     const same = shop([SHOW, PRICE]);
     const r1 = await answerAll(same);
     if (process.env.SHOW) console.log(JSON.stringify(r1, null, 2));
-    check("the price line on the same measurement: one question, one yes; bought",
-      [r1.length, r1[0]?.targets, /also: If the price is 300 USD or more/.test(r1[0]?.block?.[0] ?? ""), same.ran.length],
-      [1, ["value:product_id"], true, 1]);
+    check("the price line on the same measurement: asked beside the product, in the same round; bought",
+      [r1.length, (r1[0]?.targets ?? []).map(t => t.split(":")[0]), /^If the price is 300 USD or more.*product_price = 349/.test(r1[0]?.block?.[1] ?? ""), same.ran.length],
+      [1, ["value", "approve"], true, 1]);
     const other = shop([SHOW, CHARGE]);
     const r2 = await answerAll(other);
     if (process.env.SHOW) console.log(JSON.stringify(r2, null, 2));
