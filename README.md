@@ -8,17 +8,12 @@ For AI agents: this is a working procedure and its record, not a validator. Befo
 
 **Rules people write become the agent's procedure, and its record.**
 
-It keeps an agent from skipping the basics of a job: do only what was asked; if something is not known, ask and go on; if it still is not known, stop; and record it all.
-
 ---
 
 "Ask an employee to book a meeting room without saying the date, and they ask for the date. They ask about what they do not know, and do only what they were asked, by the rules."\
 An agent today fills in a date, cancels someone else's booking, and books the dinner too.
 
-With or without malice or hallucination, in today's models or tomorrow's,\
-before anything is left in the world outside:
-
-do only what the user instructed, at the time and in the situation they set;\
+Do only what the user instructed, at the time and in the situation they set;\
 take only the user's values, and measure what is real;\
 ask for what was not given, get approval for what needs it, and tell what must be told;\
 list the conditions and rules of the user and of the tool and service providers;\
@@ -28,7 +23,6 @@ make and run only what the user instructed, and stop when the instruction is don
 record why each run happened, and why each action ran, was held, or failed.
 
 **This is how people have always worked.**\
-Know what you do not know, ask about it, do only what you were asked, do not check your own work, and keep the rules.\
 Not a new technology, but a change in how the work is done.\
 This repository makes that possible by defining the procedure in advance.
 
@@ -36,12 +30,23 @@ This repository makes that possible by defining the procedure in advance.
 
 Connect this library to your agent ([adopt example](./adopt-example/README.md)), and write the list to check before execution ([Writing the provider's checklist](#writing-the-providers-checklist)). After that, coding and deploying a rule becomes writing it.
 
-But who writes it and how still matter: from a tool's requirements to regulatory rules, company and team policies, and personal boundaries, each rule is set and written by the party responsible for it.\
-The rules of alignment and governance can be written the same way: in plain language, not code.
-
 The **[specification](./spec.en.md)** sets out how an agent should handle the model and the tools before an execution, and the **[library](./execution-state-preflight.js)** is the implementation that enforces that way of working deterministically.
 
 **Not catching a blank after it is filled, but leaving none to fill.**
+
+---
+
+## "The model did it" is not an answer
+
+One side talks of AGI and agentic AI, the other of the end of humanity. In between, agents pay, send and delete every day. When something goes wrong, the question "why did you do that?" does not go to the model. It goes to **whoever chose to use it.**
+
+Being smart is not being good at everything. What was decided, and how, has to be on record. Know the cause, and you can do better, or deal with it.
+
+The black box is not fully opened. What is opened is what went into the verdict and what came out. After an incident, what is usually needed is not the inside of the model but **where the value came from.**
+
+The authority to decide what is checked, and the authority to rule on whether it was, belong outside the model. Things went wrong not because these were in the model, but because they were **nowhere**. The model filled the empty place. **What narrows is the model's authority. What widens is where the model can be used.**
+
+Let us not hide behind the model to avoid what is ours to answer for.
 
 ---
 
@@ -87,19 +92,20 @@ node trial-real-model.js --stub --id g1-01 --condition order_cancelled --reply y
 
 ---
 
-## Where the gaps show
+## To an AI agent, "do what I asked" isn't "do only what I asked"
 
-AI does not do the work itself. It writes text, and the tool does the work. So the text is what needs to be checked. Today, either the tool asks for approval right before it runs, or a run is blocked when the text looks wrong. Both stop a run only when something is caught; whatever is not caught runs. Neither compares it with what the user asked for, or checks where each value in the text came from.
+AI does not do the work itself. It writes text, and the tool does the work. So the text is what needs to be checked. Today, a run is sent for approval, or it is blocked.
 
-To an AI agent, "do what I asked" isn't "do only what I asked."\
 The list of things to block never ends, and whatever was not written down stays allowed. A model is best at finding exactly those places.\
 **Turn it around: only what was asked runs.**
 
 Filling in blanks, finding another way and forgetting are all ways a model makes a result in the face of uncertainty. Facing a blank, the model writes the most plausible value. Where no rule is written, it sometimes sets one of its own. Blocked, it computes again and gets another result, which looks like finding another way. When the context overflows, it lets some go.
 
-There is no need to make models as rigid as conventional software. Where conventional software would stop, a model can keep going, and these three are how it does. They are its strengths; without a procedure, they become faults.
+A result is not right just because it is plausible. Computing again, taking a vote among models, or checking with another model all assume the answer can be found somewhere.
 
-A result made this way is not right just because it is plausible. Computing again, taking a vote among models, or checking with another model all assume the answer can be found somewhere.
+---
+
+## Who has the answer?
 
 It is not in the model. The date is in the user's head; whether the order was cancelled is in the order system; when the tool must not run is known to whoever made it. **What is missing is not a value but its source, and that cannot be seen by looking at the value the model wrote.** Most wrong actions come from four gaps:
 
@@ -107,8 +113,6 @@ It is not in the model. The date is in the user's head; whether the order was ca
 2. The system did not supply the real state, or passed information on without telling its source and kind apart. (the system)
 3. A standard the execution needs was never defined. (the user, the tool's provider and the adopting system)
 4. The model misread or forgot what it was given. (the model)
-
-Who owns the information and who has the authority to decide must be kept apart. Today no one can tell whose part it was, so the model takes the blame.
 
 So the question here is not "is the answer right?" but **"who has the answer?"** Before the model works, each slot gets an owner: what to do, the user says; this value the user gives, this one the system reads, this condition the provider writes. A slot with an owner is not a blank, even while it is empty. The model does not fill it; it goes back to whoever has the authority to decide. Whether a slot is settled is not a score: it was read from its declared source or it was not; it was checked or it was not. That is a fact, not a probability.
 
@@ -124,6 +128,16 @@ So the question here is not "is the answer right?" but **"who has the answer?"**
 
 When people write rules, the rules become the procedure, the procedure controls the run, and every judgment is recorded. This is not only a check right before execution; it changes how work is taken on and done.
 
+**Don't know? Ask, and try again.**\
+**Got it wrong? Fix the procedure, and go on.**\
+**To fix it, know the cause.**
+
+If this reads differently from what you expected, [where first readers misread this](./docs/misreadings.en.md) explains why it is built this way.
+
+---
+
+## How it works
+
 | Stage | Role |
 |---|---|
 | 1. Before the model | Turns the rules into the procedure, and limits the run to what the user asked for |
@@ -132,23 +146,11 @@ When people write rules, the rules become the procedure, the procedure controls 
 | 4. Stopping | Does not run unless the conditions are confirmed |
 | 5. Recording | Records the grounds and the result of each stage |
 
-Take on the work → settle what was asked → name the owner of each piece of information → bring each value from its source → confirm the conditions → the model judges and makes values within what was delegated → compare what it made with the conditions again → the tool runs → record the result.
-
-[Rattle](https://github.com/anthropics/rattle), Anthropic's new language for AI-written code, puts verification first: what AI writes is checked by a machine, not taken on trust. This repository takes the same direction to an agent's tool calls, where it is harder. Code answers to one author: whoever asked for it.
-
 An agent's run mixes the user's instruction with the conditions and rules of several parties. So before anything runs, they are sorted out and confirmed, by three means:
 
 - **Three checklists**: who sets each standard. The tool provider, the user and the adopting system each write their own.
 - **A source order**: where each value comes from. The user's answer, the instruction, pre-set data, measured data, prior state, derived data, searched in that order.
 - **A slot count**: when it may run. Every intent, value and condition is a slot; only when none is unknown do the conditions decide.
-
-The record is what they leave behind: what was asked for, the rules that applied, where each value came from, and how each was compared.
-
-**Don't know? Ask, and try again.**\
-**Got it wrong? Fix the procedure, and go on.**\
-**To fix it, know the cause.**
-
-If this reads differently from what you expected, [where first readers misread this](./docs/misreadings.en.md) explains why it is built this way.
 
 ---
 
@@ -215,6 +217,20 @@ A search order, not a ranking by trustworthiness. Text the user did not write ca
 **Doing only what was asked holds for every tool. Checking it has a cost, so the gate stands in front of the executions a tool's provider declares irreversible, and you use only the parts your agent needs (spec 1.2).**
 
 There is no limit on checklist lines. Each one costs a model call the first time it is translated; after that, every check is a comparison in code, with no model call. While a delegation is open, every line goes with every tool result ([Writing checklists](./docs/writing-checklists.en.md)).
+
+---
+
+## Limits every agent shares
+
+No agent can promise these, with a prompt or with code. What changes here is that each one is narrowed or made visible.
+
+- **No system prevents every incident.** Here, what is stopped is what is declared, and the record shows what was checked and what was not.
+- **A user's bad intent is not stopped.** Here, the tool's own conditions still hold, and the record shows what was asked for and what ran.
+- **A rule nobody wrote is not followed.** Here, it becomes clear *who did not declare what*. A line declared wrongly is checked as it stands, and the record shows which line it was and who declared it.
+- **Choosing the wrong tool is a risk for every agent.** This does not go by the tool's name. It compares the change the tool makes with what the user asked for, and records that as the model's judgment. Code alone cannot prove the choice (spec 8.1).
+- **Access control, injection defense and a person's final confirmation are other layers.** This works beside them, not in their place.
+
+It puts what the model was doing back under people's responsibility. Whether someone will actually hold that responsibility is for the adopting organization to decide.
 
 ---
 
@@ -419,28 +435,11 @@ The three card payment lines above ([Writing the provider's checklist](#writing-
 
 ---
 
-## Limits every agent shares
+## Beyond one agent
 
-No agent can promise these, with a prompt or with code. What changes here is that each one is narrowed or made visible.
+The same lists can be written for the places an agent visits and the things it touches. How they travel with a tool on an MCP server is left to that protocol (spec 4.2.1).
 
-- **No system prevents every incident.** Here, what is stopped is what is declared, and the record shows what was checked and what was not.
-- **A rule nobody wrote is not followed.** Here, it becomes clear *who did not declare what*. A line declared wrongly is checked as it stands, and the record shows which line it was and who declared it.
-- **Choosing the wrong tool is a risk for every agent.** This does not go by the tool's name. It compares the change the tool makes with what the user asked for, and records that as the model's judgment. Code alone cannot prove the choice (spec 8.1).
-- **Access control, injection defense and a person's final confirmation are other layers.** This works beside them, not in their place.
-
-It puts what the model was doing back under people's responsibility. Whether someone will actually hold that responsibility is for the adopting organization to decide.
-
----
-
-## Why this exists
-
-A tool's input schema defines the shape of the values it needs. It does not say why a value is needed, who asked for the execution, or whether the execution may run right now.
-
-Declare conditions in a checklist document, each on a labelled line ([Writing the provider's checklist](#writing-the-providers-checklist)). A hint the model may or may not follow becomes a condition checked before execution. Where one party builds the agent and the tool, it can be done today.
-
-How the checklists travel with a tool on an MCP server is left to that protocol (spec 4.2.1). These checklists can also be written for the places an agent visits and the things it touches. If the way of working proposed here becomes common, it could be the simplest way to tell an agent the limits it is allowed.
-
-The first version of the argument was posted as [If unsure, ask. Never guess. — AI Agent Pre-Execution Checklist](https://discuss.huggingface.co/t/if-unsure-ask-never-guess-ai-agent-pre-execution-checklist/176632). The discussion continues in [Misalignment is not required for an agent to act without authorization](https://discuss.huggingface.co/t/misalignment-is-not-required-for-an-agent-to-act-without-authorization/180541) and [We gave AI a trust we never gave people — The third axis, after capability and permission](https://discuss.huggingface.co/t/we-gave-ai-a-trust-we-never-gave-people-the-third-axis-after-capability-and-permission/183807/), where a team running its own agent is cross-checking the library against its cases ([`tests/library/crosscheck/`](./tests/library/crosscheck/)).
+Where this began, and where it is discussed: [If unsure, ask. Never guess.](https://discuss.huggingface.co/t/if-unsure-ask-never-guess-ai-agent-pre-execution-checklist/176632) · [Misalignment is not required for an agent to act without authorization](https://discuss.huggingface.co/t/misalignment-is-not-required-for-an-agent-to-act-without-authorization/180541) · [We gave AI a trust we never gave people](https://discuss.huggingface.co/t/we-gave-ai-a-trust-we-never-gave-people-the-third-axis-after-capability-and-permission/183807/)
 
 Contact: [hello@anna.software](mailto:hello@anna.software)
 
